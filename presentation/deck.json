@@ -79,6 +79,9 @@
     "qcm-j2",
     "fin-j2",
     "j3-debut",
+    "r2-cluster",
+    "r2-objets",
+    "r2-livrer",
     "c9-incident",
     "c9-stockage",
     "c9-tp",
@@ -123,7 +126,7 @@
     {
       "title": "Clôture",
       "description": "QCM, synthèse, évaluation",
-      "start": 95
+      "start": 98
     }
   ],
   "faces": {

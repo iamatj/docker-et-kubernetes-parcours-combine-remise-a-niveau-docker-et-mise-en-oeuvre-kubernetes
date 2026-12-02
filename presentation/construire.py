@@ -1,15 +1,18 @@
 """Assemble les slides de presentation/slides/ en une page autonome presentation/index.html.
 
-Usage : python presentation/construire.py
+Usage : python presentation/construire.py                              (deck.json -> index.html)
+        python presentation/construire.py deck-jour-3.json jour-3.html  (un autre diaporama)
 La page s'ouvre dans un navigateur : flèches pour naviguer, F pour le plein écran.
 """
 import html
 import json
 import pathlib
 import re
+import sys
 
 ICI = pathlib.Path(__file__).parent
-deck = json.loads((ICI / "deck.json").read_text(encoding="utf-8"))
+DECK, SORTIE = (sys.argv[1], sys.argv[2]) if len(sys.argv) == 3 else ("deck.json", "index.html")
+deck = json.loads((ICI / DECK).read_text(encoding="utf-8"))
 
 # Équivalents texte des icônes de l'éditeur de slides
 ICONES = {
@@ -111,5 +114,5 @@ page = f"""<!doctype html>
 </body>
 </html>
 """
-(ICI / "index.html").write_text(page, encoding="utf-8")
-print(f"{len(slides)} slides -> {ICI / 'index.html'}")
+(ICI / SORTIE).write_text(page, encoding="utf-8")
+print(f"{len(slides)} slides -> {ICI / SORTIE}")

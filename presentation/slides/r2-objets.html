@@ -1,0 +1,77 @@
+<section id="r2-objets" data-transition="fade">
+<style>
+  #r2-objets { background:#F4F6F8; padding:48px 90px 36px; font-family:'DM Sans',sans-serif; color:#1F2A44 }
+  #r2-objets .ent { display:flex; align-items:center; gap:28px; margin-bottom:20px }
+  #r2-objets .tag { font-size:22px; font-weight:700; letter-spacing:3px; text-transform:uppercase; color:#1F2A44; background:#F2C14E; padding:8px 18px; border-radius:8px }
+  #r2-objets h1 { font-family:'Fraunces',serif; font-size:48px; line-height:1.05; font-weight:700 }
+  #r2-objets .corps { display:grid; grid-template-columns:1160px 1fr; gap:34px }
+  #r2-objets .ns { position:relative; border:4px dashed #2E7D6B; border-radius:20px; background:#2E7D6B0D; padding:34px 22px 18px; height:610px }
+  #r2-objets .ns > span { position:absolute; left:20px; top:-18px; background:#F4F6F8; padding:0 10px; font-size:22px; font-weight:700; color:#2E7D6B }
+  #r2-objets .o { position:absolute; background:#FFFFFF; border:3px solid #2F4858; border-radius:14px; padding:10px 14px }
+  #r2-objets .o i { display:block; font-style:normal; font-size:14px; letter-spacing:1.5px; text-transform:uppercase; font-weight:700; color:#5B6676 }
+  #r2-objets .o > b { display:block; font-size:22px }
+  #r2-objets .o p { font-size:17.5px; line-height:1.3; color:#3A4556; margin-top:3px }
+  #r2-objets .pod { border-color:#2E7D6B }
+  #r2-objets .ctr { display:inline-block; font-family:'JetBrains Mono',monospace; font-size:14px; background:#2E7D6B; color:#FFFFFF; border-radius:6px; padding:2px 8px; margin-top:6px }
+  #r2-objets .ctr.side { background:transparent; color:#2E7D6B; border:2px dashed #2E7D6B }
+  #r2-objets .lbl { display:inline-block; font-family:'JetBrains Mono',monospace; font-size:14px; background:#F2C14E; border-radius:6px; padding:1px 7px; margin-top:5px }
+  #r2-objets .svc { border-color:#E4572E }
+  #r2-objets .svc i { color:#E4572E }
+  #r2-objets .cfg { border-color:#8A6A12; border-style:dashed }
+  #r2-objets svg { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; overflow:visible }
+  #r2-objets .noeuds { margin-top:18px; background:#2F4858; border-radius:16px; padding:14px 18px; color:#F4F6F8; display:flex; gap:14px; align-items:center }
+  #r2-objets .noeuds > p { font-size:20px; line-height:1.3; width:300px }
+  #r2-objets .n { flex:1; background:#FFFFFF; color:#1F2A44; border-radius:10px; padding:14px 16px; font-size:18px }
+  #r2-objets .n b { display:block; font-size:19px; margin-bottom:4px }
+  #r2-objets .mini { display:inline-block; font-family:'JetBrains Mono',monospace; font-size:13px; background:#2E7D6B; color:#FFFFFF; border-radius:5px; padding:2px 6px; margin:2px 2px 0 0 }
+  #r2-objets .cote { display:flex; flex-direction:column; gap:12px }
+  #r2-objets .bloc { background:#FFFFFF; border-radius:12px; padding:12px 16px }
+  #r2-objets .bloc h3 { font-size:16px; letter-spacing:2px; text-transform:uppercase; color:#E4572E; margin-bottom:6px }
+  #r2-objets .bloc p, #r2-objets .bloc li { font-size:20px; line-height:1.32; color:#3A4556 }
+  #r2-objets .bloc ul { padding-left:1.1em }
+  #r2-objets code { font-family:'JetBrains Mono',monospace; font-size:.9em }
+</style>
+  <div class="ent"><p class="tag">Hier</p><h1>Les objets : qui gère quoi</h1></div>
+  <div class="corps">
+    <div>
+      <div class="ns"><span>Namespace huiteo · un rangement logique</span>
+        <svg viewBox="0 0 1160 610" aria-hidden="true">
+          <defs><marker id="r2o-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2F4858"/></marker>
+          <marker id="r2o-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#E4572E"/></marker></defs>
+          <g stroke="#2F4858" stroke-width="3" fill="none" marker-end="url(#r2o-p)">
+            <path d="M262,150 L300,150"/>
+            <path d="M542,150 C570,150 560,95 598,95"/><path d="M542,150 C570,150 560,215 598,215"/>
+          </g>
+          <g stroke="#E4572E" stroke-width="3" stroke-dasharray="8 6" fill="none" marker-end="url(#r2o-s)">
+            <path d="M900,150 C870,150 880,95 842,95"/><path d="M900,150 C870,150 880,215 842,215"/>
+          </g>
+          <g stroke="#8A6A12" stroke-width="3" stroke-dasharray="4 6" fill="none" marker-end="url(#r2o-p)">
+            <path d="M720,420 L720,268"/>
+          </g>
+        </svg>
+        <div class="o" style="left:22px;top:90px;width:240px"><i>Deployment</i><b>api</b><p>« 3 copies de l'image 1.1 ». Gère les versions.</p></div>
+        <div class="o" style="left:302px;top:90px;width:240px"><i>ReplicaSet</i><b>api-7d9f</b><p>Garde le bon nombre de pods. Un par version, créé par le Deployment.</p></div>
+        <div class="o pod" style="left:600px;top:44px;width:240px"><i>Pod</i><b>api-7d9f-a</b><span class="ctr">api</span> <span class="lbl">app=api</span></div>
+        <div class="o pod" style="left:600px;top:164px;width:240px"><i>Pod</i><b>api-7d9f-b</b><span class="ctr">api</span> <span class="ctr side">assistant ?</span></div>
+        <div class="o svc" style="left:902px;top:90px;width:230px"><i>Service</i><b>api:8000</b><p>Choisit les pods par label <code>app=api</code>. Une adresse stable.</p></div>
+        <div class="o cfg" style="left:600px;top:424px;width:420px"><i style="color:#8A6A12">ConfigMap · Secret</i><p>La configuration hors de l'image, injectée par <code>env</code>, <code>envFrom</code> ou un volume. Secret = base64, pas chiffré.</p></div>
+        <div class="o" style="left:22px;top:390px;width:540px;border-color:#2E7D6B"><i style="color:#2E7D6B">Dans un pod</i><p>Un conteneur, en général. Parfois un <b>assistant</b> (sidecar) à côté : un petit programme qui aide le principal (collecte de logs, proxy…). Ils partagent l'IP et les volumes du pod. Le kubelet le sonde : <b>startup</b>, <b>readiness</b>, <b>liveness</b>.</p></div>
+      </div>
+      <div class="noeuds"><p><b>Les nœuds : les machines.</b> Un pod appartient à un namespace <b>et</b> tourne sur un nœud : deux axes indépendants.</p>
+        <div class="n"><b>worker-1</b><span class="mini">api-7d9f-a</span><span class="mini">front-…</span></div>
+        <div class="n"><b>worker-2</b><span class="mini">api-7d9f-b</span><span class="mini">postgres-…</span></div>
+      </div>
+    </div>
+    <div class="cote">
+      <div class="bloc"><h3>Exposer un Service</h3><ul>
+        <li><b>ClusterIP</b> : depuis le cluster seulement (l'API, la base)</li>
+        <li><b>NodePort</b> : <code>:30080</code> sur chaque nœud</li>
+        <li><b>LoadBalancer</b> : une adresse externe, <code>10.10.0.201</code> (MetalLB)</li></ul>
+        <p style="margin-top:6px"><code>port-forward</code> n'est <b>pas</b> un Service : un tunnel de débogage de votre poste vers un pod.</p></div>
+      <div class="bloc"><h3>À retenir</h3><ul>
+        <li>On écrit des <b>Deployments</b> ; les ReplicaSets et les pods en découlent.</li>
+        <li>Un pod supprimé revient : le contrôleur rattrape l'écart.</li>
+        <li>Le YAML dans Git fait foi : <code>kubectl apply -f</code>.</li></ul></div>
+    </div>
+  </div>
+</section>

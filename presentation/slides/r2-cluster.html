@@ -1,0 +1,45 @@
+<section id="r2-cluster" data-transition="fade">
+<style>
+  #r2-cluster { background:#F4F6F8; padding:48px 90px 36px; font-family:'DM Sans',sans-serif; color:#1F2A44 }
+  #r2-cluster .ent { display:flex; align-items:center; gap:28px; margin-bottom:22px }
+  #r2-cluster .tag { font-size:22px; font-weight:700; letter-spacing:3px; text-transform:uppercase; color:#1F2A44; background:#F2C14E; padding:8px 18px; border-radius:8px }
+  #r2-cluster h1 { font-family:'Fraunces',serif; font-size:48px; line-height:1.05; font-weight:700 }
+  #r2-cluster .plan { position:relative; display:grid; grid-template-columns:250px 1fr 1fr; gap:40px; height:800px }
+  #r2-cluster .poste { align-self:center; background:#1F2A44; color:#F4F6F8; border-radius:16px; padding:22px }
+  #r2-cluster .poste b { display:block; font-size:24px; color:#F2C14E; margin-bottom:6px }
+  #r2-cluster .poste p { font-size:21px; line-height:1.35; color:#C9D2DC }
+  #r2-cluster .zone { border-radius:18px; padding:22px 24px; display:flex; flex-direction:column; gap:20px }
+  #r2-cluster .zone > h2 { font-size:20px; letter-spacing:2px; text-transform:uppercase }
+  #r2-cluster .cp { background:#FFFFFF; border:4px solid #2E7D6B }
+  #r2-cluster .cp > h2 { color:#2E7D6B }
+  #r2-cluster .nd { background:#FFFFFF; border:4px solid #2F4858 }
+  #r2-cluster .nd > h2 { color:#2F4858 }
+  #r2-cluster .c { border-radius:12px; padding:16px 18px; background:#F4F6F8; border-left:8px solid #C9D2DC }
+  #r2-cluster .c b { font-size:27px }
+  #r2-cluster .c i { font-style:normal; font-family:'JetBrains Mono',monospace; font-size:16px; color:#5B6676; margin-left:8px }
+  #r2-cluster .c p { font-size:21px; line-height:1.36; color:#3A4556; margin-top:3px }
+  #r2-cluster .cp .c { border-left-color:#2E7D6B }
+  #r2-cluster .cp .c.api { background:#F2C14E33; border-left-color:#F2C14E }
+  #r2-cluster .nd .c { border-left-color:#2F4858 }
+  #r2-cluster .fleche { position:absolute; font-size:46px; color:#E4572E; font-weight:700 }
+  #r2-cluster .note { font-size:18px; color:#5B6676; line-height:1.35; margin-top:auto }
+</style>
+  <div class="ent"><p class="tag">Hier</p><h1>Le cluster : qui fait quoi</h1></div>
+  <div class="plan">
+    <div class="poste"><b>Vous</b><p><code>kubectl apply -f</code> : vous décrivez l'état voulu, en YAML. Vous ne parlez qu'à l'API Server.</p></div>
+    <span class="fleche" style="left:258px;top:350px">➜</span>
+    <div class="zone cp"><h2>Control plane · client 10.10.0.10</h2>
+      <div class="c api"><b>API Server</b><i>kube-apiserver</i><p>La seule porte d'entrée : vérifie qui vous êtes et vos droits, puis enregistre. Tous les autres composants passent par lui.</p></div>
+      <div class="c"><b>etcd</b><p>La mémoire du cluster : l'état de chaque objet (Deployment, pod, Secret…). Seul l'API Server lui parle.</p></div>
+      <div class="c"><b>Scheduler</b><p>Choisit le nœud de chaque nouveau pod. Rien d'autre : il ne lance rien.</p></div>
+      <div class="c"><b>Controller Manager</b><p>Les contrôleurs (Deployment, ReplicaSet…) : comparent le voulu et le réel, et corrigent l'écart. Le thermostat.</p></div>
+    </div>
+    <div class="zone nd"><h2>Chaque nœud · worker-1 .11, worker-2 .12</h2>
+      <div class="c"><b>kubelet</b><i>service systemd</i><p>Lance et arrête les conteneurs des pods placés sur son nœud, fait tourner les sondes, et rend compte de leur état à l'API Server.</p></div>
+      <div class="c"><b>containerd</b><i>service systemd</i><p>Le moteur qui exécute les conteneurs (celui que Docker utilise en dessous). Kubernetes lui parle directement, sans Docker.</p></div>
+      <div class="c"><b>kube-proxy</b><i>DaemonSet</i><p>Écrit les règles réseau qui font marcher les Services : <code>api:8000</code> → un pod api.</p></div>
+      <div class="c"><b>calico-node</b><i>DaemonSet</i><p>Le réseau des pods (CNI) : une IP en 10.244.x.y par pod, et le passage d'un nœud à l'autre.</p></div>
+      <p class="note">DaemonSet : un pod sur chaque nœud, ajouté tout seul si l'on ajoute un nœud.</p>
+    </div>
+  </div>
+</section>

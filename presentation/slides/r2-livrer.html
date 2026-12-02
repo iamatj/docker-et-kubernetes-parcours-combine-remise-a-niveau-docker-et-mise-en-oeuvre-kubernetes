@@ -1,0 +1,33 @@
+<section id="r2-livrer" data-transition="fade">
+<style>
+  #r2-livrer { background:#F4F6F8; padding:48px 90px 36px; font-family:'DM Sans',sans-serif; color:#1F2A44; display:flex; flex-direction:column; gap:24px }
+  #r2-livrer .ent { display:flex; align-items:center; gap:28px }
+  #r2-livrer .tag { font-size:22px; font-weight:700; letter-spacing:3px; text-transform:uppercase; color:#1F2A44; background:#F2C14E; padding:8px 18px; border-radius:8px }
+  #r2-livrer h1 { font-family:'Fraunces',serif; font-size:48px; line-height:1.05; font-weight:700 }
+  #r2-livrer .grille { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px }
+  #r2-livrer .s { background:#FFFFFF; border-radius:14px; padding:20px 22px; display:flex; flex-direction:column; gap:12px; border-top:8px solid #2F4858 }
+  #r2-livrer .s h2 { font-size:32px }
+  #r2-livrer .s h2 small { font-size:16px; font-weight:400; color:#5B6676; margin-left:8px }
+  #r2-livrer .s p { font-size:22px; line-height:1.32; color:#3A4556 }
+  #r2-livrer .s .k8s { font-family:'JetBrains Mono',monospace; font-size:17px; color:#2E7D6B }
+  #r2-livrer .s .origine { font-size:19px; color:#8A6A12; background:#F2C14E26; border-radius:8px; padding:6px 10px }
+  #r2-livrer .s.huiteo { border-top-color:#2E7D6B }
+  #r2-livrer .bas { display:grid; grid-template-columns:1fr 1fr; gap:18px }
+  #r2-livrer .b { background:#1F2A44; color:#E3E8EE; border-radius:14px; padding:20px 24px; font-size:22px; line-height:1.38 }
+  #r2-livrer .b b { color:#F2C14E }
+  #r2-livrer svg { display:block }
+</style>
+  <div class="ent"><p class="tag">Hier</p><h1>Livrer une nouvelle version : six stratégies</h1></div>
+  <div class="grille">
+    <div class="s huiteo"><h2>Rolling update <small>par défaut</small></h2><p>Un pod neuf de plus, puis un ancien en moins, jusqu'au bout, tout seul. Pas de coupure avec des sondes.</p><span class="k8s">strategy: RollingUpdate · maxSurge · maxUnavailable</span><span class="origine">Chez Huiteo : l'API et le site (TP 07).</span></div>
+    <div class="s"><h2>Recreate</h2><p>Tout arrêter, puis tout relancer : une coupure, mais jamais deux versions en même temps.</p><span class="k8s">strategy: Recreate</span><span class="origine">Chez Huiteo : la base au TP 09, avant le StatefulSet.</span></div>
+    <div class="s"><h2>Blue/green</h2><p>La nouvelle version prête à côté, sans trafic, puis on bascule le Service d'un coup. Retour arrière instantané.</p><span class="k8s">2 Deployments + sélecteur du Service</span><span class="origine">Deux environnements identiques, nommés par une couleur pour ne pas les confondre. Popularisé vers 2010 (Humble et Farley, <i>Continuous Delivery</i> ; Martin Fowler).</span></div>
+    <div class="s"><h2>Canary</h2><p>On remplace un pod existant par la nouvelle version, on observe, puis on décide de continuer ou d'arrêter.</p><span class="k8s">2 Deployments, même label · poids Gateway API</span><span class="origine">Les mineurs descendaient un canari dans la mine : s'il cessait de chanter, il y avait du gaz.</span></div>
+    <div class="s"><h2>A/B testing</h2><p>Un groupe choisi voit la nouvelle version, on compare une mesure métier.</p><span class="k8s">Gateway API : règle par en-tête</span><span class="origine">Vient du marketing : comparer deux versions d'une affiche ou d'un courrier.</span></div>
+    <div class="s"><h2>Shadow</h2><p>La nouvelle version reçoit une copie du trafic ; sa réponse est jetée. Attention aux écritures en double.</p><span class="k8s">Gateway API : RequestMirror</span><span class="origine">Aussi appelé « dark launch » : la version tourne dans l'ombre.</span></div>
+  </div>
+  <div class="bas">
+    <div class="b"><b>Configuration :</b> ConfigMap (réglages) et Secret (mots de passe, en base64, pas chiffré), injectés par <code>env</code>, <code>envFrom</code> ou un volume.</div>
+    <div class="b"><b>Sondes :</b> startup (« réveillé ? »), readiness (« prêt à recevoir des clients ? »), liveness (« toujours vivant ? », sinon redémarrage).</div>
+  </div>
+</section>

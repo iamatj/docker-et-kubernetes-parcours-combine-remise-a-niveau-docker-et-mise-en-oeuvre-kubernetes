@@ -1659,6 +1659,161 @@ postgres</pre>
 <section id="j3-debut" data-transition="fade" style="background:#1F2A44;padding:90px 110px;display:flex;flex-direction:column;gap:36px;font-family:'DM Sans',sans-serif;color:#F4F6F8">
 <p style="font-family:'DM Sans',sans-serif;font-size:24px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#1F2A44;background:#F2C14E;align-self:flex-start;padding:8px 18px;border-radius:8px">Jour 3</p><h1 style="font-family:'Fraunces',serif;font-size:80px;line-height:1.08;font-weight:700;color:#F4F6F8">Stockage, sécurité, réseau et industrialisation</h1><p style="font-size:32px;color:#B8C2D1">Où en est Huiteo : en ligne, mais une base sans volume, des droits pour tous, et pas de HTTPS.</p><table style="font-size:26px;table-layout:fixed;color:#1F2A44"><tr><th style="background:#1F2A44;color:#F4F6F8;padding:14px 18px">Heure</th><th style="background:#1F2A44;color:#F4F6F8;padding:14px 18px">Au programme</th></tr><tr><td style="padding:12px 18px;background:#FFFFFF">9h00</td><td style="padding:12px 18px;background:#FFFFFF">Récapitulatif du QCM 2 · chapitre 9 · TP 09</td></tr><tr><td style="padding:12px 18px;background:#E3E8EE">10h30</td><td style="padding:12px 18px;background:#E3E8EE">Chapitre 10 · TP 10 (pause à 10h45)</td></tr><tr><td style="padding:12px 18px;background:#FFFFFF">13h30</td><td style="padding:12px 18px;background:#FFFFFF">Chapitre 11 · TP 11</td></tr><tr><td style="padding:12px 18px;background:#E3E8EE">15h00</td><td style="padding:12px 18px;background:#E3E8EE">Chapitre 12 · TP 12 (pause à 15h15)</td></tr><tr><td style="padding:12px 18px;background:#FFFFFF">16h30</td><td style="padding:12px 18px;background:#FFFFFF">Clôture : QCM, synthèse, évaluation</td></tr></table>
 </section>
+<section id="r2-cluster" data-transition="fade">
+<style>
+  #r2-cluster { background:#F4F6F8; padding:48px 90px 36px; font-family:'DM Sans',sans-serif; color:#1F2A44 }
+  #r2-cluster .ent { display:flex; align-items:center; gap:28px; margin-bottom:22px }
+  #r2-cluster .tag { font-size:22px; font-weight:700; letter-spacing:3px; text-transform:uppercase; color:#1F2A44; background:#F2C14E; padding:8px 18px; border-radius:8px }
+  #r2-cluster h1 { font-family:'Fraunces',serif; font-size:48px; line-height:1.05; font-weight:700 }
+  #r2-cluster .plan { position:relative; display:grid; grid-template-columns:250px 1fr 1fr; gap:40px; height:800px }
+  #r2-cluster .poste { align-self:center; background:#1F2A44; color:#F4F6F8; border-radius:16px; padding:22px }
+  #r2-cluster .poste b { display:block; font-size:24px; color:#F2C14E; margin-bottom:6px }
+  #r2-cluster .poste p { font-size:21px; line-height:1.35; color:#C9D2DC }
+  #r2-cluster .zone { border-radius:18px; padding:22px 24px; display:flex; flex-direction:column; gap:20px }
+  #r2-cluster .zone > h2 { font-size:20px; letter-spacing:2px; text-transform:uppercase }
+  #r2-cluster .cp { background:#FFFFFF; border:4px solid #2E7D6B }
+  #r2-cluster .cp > h2 { color:#2E7D6B }
+  #r2-cluster .nd { background:#FFFFFF; border:4px solid #2F4858 }
+  #r2-cluster .nd > h2 { color:#2F4858 }
+  #r2-cluster .c { border-radius:12px; padding:16px 18px; background:#F4F6F8; border-left:8px solid #C9D2DC }
+  #r2-cluster .c b { font-size:27px }
+  #r2-cluster .c i { font-style:normal; font-family:'JetBrains Mono',monospace; font-size:16px; color:#5B6676; margin-left:8px }
+  #r2-cluster .c p { font-size:21px; line-height:1.36; color:#3A4556; margin-top:3px }
+  #r2-cluster .cp .c { border-left-color:#2E7D6B }
+  #r2-cluster .cp .c.api { background:#F2C14E33; border-left-color:#F2C14E }
+  #r2-cluster .nd .c { border-left-color:#2F4858 }
+  #r2-cluster .fleche { position:absolute; font-size:46px; color:#E4572E; font-weight:700 }
+  #r2-cluster .note { font-size:18px; color:#5B6676; line-height:1.35; margin-top:auto }
+</style>
+  <div class="ent"><p class="tag">Hier</p><h1>Le cluster : qui fait quoi</h1></div>
+  <div class="plan">
+    <div class="poste"><b>Vous</b><p><code>kubectl apply -f</code> : vous décrivez l'état voulu, en YAML. Vous ne parlez qu'à l'API Server.</p></div>
+    <span class="fleche" style="left:258px;top:350px">➜</span>
+    <div class="zone cp"><h2>Control plane · client 10.10.0.10</h2>
+      <div class="c api"><b>API Server</b><i>kube-apiserver</i><p>La seule porte d'entrée : vérifie qui vous êtes et vos droits, puis enregistre. Tous les autres composants passent par lui.</p></div>
+      <div class="c"><b>etcd</b><p>La mémoire du cluster : l'état de chaque objet (Deployment, pod, Secret…). Seul l'API Server lui parle.</p></div>
+      <div class="c"><b>Scheduler</b><p>Choisit le nœud de chaque nouveau pod. Rien d'autre : il ne lance rien.</p></div>
+      <div class="c"><b>Controller Manager</b><p>Les contrôleurs (Deployment, ReplicaSet…) : comparent le voulu et le réel, et corrigent l'écart. Le thermostat.</p></div>
+    </div>
+    <div class="zone nd"><h2>Chaque nœud · worker-1 .11, worker-2 .12</h2>
+      <div class="c"><b>kubelet</b><i>service systemd</i><p>Lance et arrête les conteneurs des pods placés sur son nœud, fait tourner les sondes, et rend compte de leur état à l'API Server.</p></div>
+      <div class="c"><b>containerd</b><i>service systemd</i><p>Le moteur qui exécute les conteneurs (celui que Docker utilise en dessous). Kubernetes lui parle directement, sans Docker.</p></div>
+      <div class="c"><b>kube-proxy</b><i>DaemonSet</i><p>Écrit les règles réseau qui font marcher les Services : <code>api:8000</code> → un pod api.</p></div>
+      <div class="c"><b>calico-node</b><i>DaemonSet</i><p>Le réseau des pods (CNI) : une IP en 10.244.x.y par pod, et le passage d'un nœud à l'autre.</p></div>
+      <p class="note">DaemonSet : un pod sur chaque nœud, ajouté tout seul si l'on ajoute un nœud.</p>
+    </div>
+  </div>
+</section>
+<section id="r2-objets" data-transition="fade">
+<style>
+  #r2-objets { background:#F4F6F8; padding:48px 90px 36px; font-family:'DM Sans',sans-serif; color:#1F2A44 }
+  #r2-objets .ent { display:flex; align-items:center; gap:28px; margin-bottom:20px }
+  #r2-objets .tag { font-size:22px; font-weight:700; letter-spacing:3px; text-transform:uppercase; color:#1F2A44; background:#F2C14E; padding:8px 18px; border-radius:8px }
+  #r2-objets h1 { font-family:'Fraunces',serif; font-size:48px; line-height:1.05; font-weight:700 }
+  #r2-objets .corps { display:grid; grid-template-columns:1160px 1fr; gap:34px }
+  #r2-objets .ns { position:relative; border:4px dashed #2E7D6B; border-radius:20px; background:#2E7D6B0D; padding:34px 22px 18px; height:610px }
+  #r2-objets .ns > span { position:absolute; left:20px; top:-18px; background:#F4F6F8; padding:0 10px; font-size:22px; font-weight:700; color:#2E7D6B }
+  #r2-objets .o { position:absolute; background:#FFFFFF; border:3px solid #2F4858; border-radius:14px; padding:10px 14px }
+  #r2-objets .o i { display:block; font-style:normal; font-size:14px; letter-spacing:1.5px; text-transform:uppercase; font-weight:700; color:#5B6676 }
+  #r2-objets .o > b { display:block; font-size:22px }
+  #r2-objets .o p { font-size:17.5px; line-height:1.3; color:#3A4556; margin-top:3px }
+  #r2-objets .pod { border-color:#2E7D6B }
+  #r2-objets .ctr { display:inline-block; font-family:'JetBrains Mono',monospace; font-size:14px; background:#2E7D6B; color:#FFFFFF; border-radius:6px; padding:2px 8px; margin-top:6px }
+  #r2-objets .ctr.side { background:transparent; color:#2E7D6B; border:2px dashed #2E7D6B }
+  #r2-objets .lbl { display:inline-block; font-family:'JetBrains Mono',monospace; font-size:14px; background:#F2C14E; border-radius:6px; padding:1px 7px; margin-top:5px }
+  #r2-objets .svc { border-color:#E4572E }
+  #r2-objets .svc i { color:#E4572E }
+  #r2-objets .cfg { border-color:#8A6A12; border-style:dashed }
+  #r2-objets svg { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; overflow:visible }
+  #r2-objets .noeuds { margin-top:18px; background:#2F4858; border-radius:16px; padding:14px 18px; color:#F4F6F8; display:flex; gap:14px; align-items:center }
+  #r2-objets .noeuds > p { font-size:20px; line-height:1.3; width:300px }
+  #r2-objets .n { flex:1; background:#FFFFFF; color:#1F2A44; border-radius:10px; padding:14px 16px; font-size:18px }
+  #r2-objets .n b { display:block; font-size:19px; margin-bottom:4px }
+  #r2-objets .mini { display:inline-block; font-family:'JetBrains Mono',monospace; font-size:13px; background:#2E7D6B; color:#FFFFFF; border-radius:5px; padding:2px 6px; margin:2px 2px 0 0 }
+  #r2-objets .cote { display:flex; flex-direction:column; gap:12px }
+  #r2-objets .bloc { background:#FFFFFF; border-radius:12px; padding:12px 16px }
+  #r2-objets .bloc h3 { font-size:16px; letter-spacing:2px; text-transform:uppercase; color:#E4572E; margin-bottom:6px }
+  #r2-objets .bloc p, #r2-objets .bloc li { font-size:20px; line-height:1.32; color:#3A4556 }
+  #r2-objets .bloc ul { padding-left:1.1em }
+  #r2-objets code { font-family:'JetBrains Mono',monospace; font-size:.9em }
+</style>
+  <div class="ent"><p class="tag">Hier</p><h1>Les objets : qui gère quoi</h1></div>
+  <div class="corps">
+    <div>
+      <div class="ns"><span>Namespace huiteo · un rangement logique</span>
+        <svg viewBox="0 0 1160 610" aria-hidden="true">
+          <defs><marker id="r2o-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2F4858"/></marker>
+          <marker id="r2o-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#E4572E"/></marker></defs>
+          <g stroke="#2F4858" stroke-width="3" fill="none" marker-end="url(#r2o-p)">
+            <path d="M262,150 L300,150"/>
+            <path d="M542,150 C570,150 560,95 598,95"/><path d="M542,150 C570,150 560,215 598,215"/>
+          </g>
+          <g stroke="#E4572E" stroke-width="3" stroke-dasharray="8 6" fill="none" marker-end="url(#r2o-s)">
+            <path d="M900,150 C870,150 880,95 842,95"/><path d="M900,150 C870,150 880,215 842,215"/>
+          </g>
+          <g stroke="#8A6A12" stroke-width="3" stroke-dasharray="4 6" fill="none" marker-end="url(#r2o-p)">
+            <path d="M720,420 L720,268"/>
+          </g>
+        </svg>
+        <div class="o" style="left:22px;top:90px;width:240px"><i>Deployment</i><b>api</b><p>« 3 copies de l'image 1.1 ». Gère les versions.</p></div>
+        <div class="o" style="left:302px;top:90px;width:240px"><i>ReplicaSet</i><b>api-7d9f</b><p>Garde le bon nombre de pods. Un par version, créé par le Deployment.</p></div>
+        <div class="o pod" style="left:600px;top:44px;width:240px"><i>Pod</i><b>api-7d9f-a</b><span class="ctr">api</span> <span class="lbl">app=api</span></div>
+        <div class="o pod" style="left:600px;top:164px;width:240px"><i>Pod</i><b>api-7d9f-b</b><span class="ctr">api</span> <span class="ctr side">assistant ?</span></div>
+        <div class="o svc" style="left:902px;top:90px;width:230px"><i>Service</i><b>api:8000</b><p>Choisit les pods par label <code>app=api</code>. Une adresse stable.</p></div>
+        <div class="o cfg" style="left:600px;top:424px;width:420px"><i style="color:#8A6A12">ConfigMap · Secret</i><p>La configuration hors de l'image, injectée par <code>env</code>, <code>envFrom</code> ou un volume. Secret = base64, pas chiffré.</p></div>
+        <div class="o" style="left:22px;top:390px;width:540px;border-color:#2E7D6B"><i style="color:#2E7D6B">Dans un pod</i><p>Un conteneur, en général. Parfois un <b>assistant</b> (sidecar) à côté : un petit programme qui aide le principal (collecte de logs, proxy…). Ils partagent l'IP et les volumes du pod. Le kubelet le sonde : <b>startup</b>, <b>readiness</b>, <b>liveness</b>.</p></div>
+      </div>
+      <div class="noeuds"><p><b>Les nœuds : les machines.</b> Un pod appartient à un namespace <b>et</b> tourne sur un nœud : deux axes indépendants.</p>
+        <div class="n"><b>worker-1</b><span class="mini">api-7d9f-a</span><span class="mini">front-…</span></div>
+        <div class="n"><b>worker-2</b><span class="mini">api-7d9f-b</span><span class="mini">postgres-…</span></div>
+      </div>
+    </div>
+    <div class="cote">
+      <div class="bloc"><h3>Exposer un Service</h3><ul>
+        <li><b>ClusterIP</b> : depuis le cluster seulement (l'API, la base)</li>
+        <li><b>NodePort</b> : <code>:30080</code> sur chaque nœud</li>
+        <li><b>LoadBalancer</b> : une adresse externe, <code>10.10.0.201</code> (MetalLB)</li></ul>
+        <p style="margin-top:6px"><code>port-forward</code> n'est <b>pas</b> un Service : un tunnel de débogage de votre poste vers un pod.</p></div>
+      <div class="bloc"><h3>À retenir</h3><ul>
+        <li>On écrit des <b>Deployments</b> ; les ReplicaSets et les pods en découlent.</li>
+        <li>Un pod supprimé revient : le contrôleur rattrape l'écart.</li>
+        <li>Le YAML dans Git fait foi : <code>kubectl apply -f</code>.</li></ul></div>
+    </div>
+  </div>
+</section>
+<section id="r2-livrer" data-transition="fade">
+<style>
+  #r2-livrer { background:#F4F6F8; padding:48px 90px 36px; font-family:'DM Sans',sans-serif; color:#1F2A44; display:flex; flex-direction:column; gap:24px }
+  #r2-livrer .ent { display:flex; align-items:center; gap:28px }
+  #r2-livrer .tag { font-size:22px; font-weight:700; letter-spacing:3px; text-transform:uppercase; color:#1F2A44; background:#F2C14E; padding:8px 18px; border-radius:8px }
+  #r2-livrer h1 { font-family:'Fraunces',serif; font-size:48px; line-height:1.05; font-weight:700 }
+  #r2-livrer .grille { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px }
+  #r2-livrer .s { background:#FFFFFF; border-radius:14px; padding:20px 22px; display:flex; flex-direction:column; gap:12px; border-top:8px solid #2F4858 }
+  #r2-livrer .s h2 { font-size:32px }
+  #r2-livrer .s h2 small { font-size:16px; font-weight:400; color:#5B6676; margin-left:8px }
+  #r2-livrer .s p { font-size:22px; line-height:1.32; color:#3A4556 }
+  #r2-livrer .s .k8s { font-family:'JetBrains Mono',monospace; font-size:17px; color:#2E7D6B }
+  #r2-livrer .s .origine { font-size:19px; color:#8A6A12; background:#F2C14E26; border-radius:8px; padding:6px 10px }
+  #r2-livrer .s.huiteo { border-top-color:#2E7D6B }
+  #r2-livrer .bas { display:grid; grid-template-columns:1fr 1fr; gap:18px }
+  #r2-livrer .b { background:#1F2A44; color:#E3E8EE; border-radius:14px; padding:20px 24px; font-size:22px; line-height:1.38 }
+  #r2-livrer .b b { color:#F2C14E }
+  #r2-livrer svg { display:block }
+</style>
+  <div class="ent"><p class="tag">Hier</p><h1>Livrer une nouvelle version : six stratégies</h1></div>
+  <div class="grille">
+    <div class="s huiteo"><h2>Rolling update <small>par défaut</small></h2><p>Un pod neuf de plus, puis un ancien en moins, jusqu'au bout, tout seul. Pas de coupure avec des sondes.</p><span class="k8s">strategy: RollingUpdate · maxSurge · maxUnavailable</span><span class="origine">Chez Huiteo : l'API et le site (TP 07).</span></div>
+    <div class="s"><h2>Recreate</h2><p>Tout arrêter, puis tout relancer : une coupure, mais jamais deux versions en même temps.</p><span class="k8s">strategy: Recreate</span><span class="origine">Chez Huiteo : la base au TP 09, avant le StatefulSet.</span></div>
+    <div class="s"><h2>Blue/green</h2><p>La nouvelle version prête à côté, sans trafic, puis on bascule le Service d'un coup. Retour arrière instantané.</p><span class="k8s">2 Deployments + sélecteur du Service</span><span class="origine">Deux environnements identiques, nommés par une couleur pour ne pas les confondre. Popularisé vers 2010 (Humble et Farley, <i>Continuous Delivery</i> ; Martin Fowler).</span></div>
+    <div class="s"><h2>Canary</h2><p>On remplace un pod existant par la nouvelle version, on observe, puis on décide de continuer ou d'arrêter.</p><span class="k8s">2 Deployments, même label · poids Gateway API</span><span class="origine">Les mineurs descendaient un canari dans la mine : s'il cessait de chanter, il y avait du gaz.</span></div>
+    <div class="s"><h2>A/B testing</h2><p>Un groupe choisi voit la nouvelle version, on compare une mesure métier.</p><span class="k8s">Gateway API : règle par en-tête</span><span class="origine">Vient du marketing : comparer deux versions d'une affiche ou d'un courrier.</span></div>
+    <div class="s"><h2>Shadow</h2><p>La nouvelle version reçoit une copie du trafic ; sa réponse est jetée. Attention aux écritures en double.</p><span class="k8s">Gateway API : RequestMirror</span><span class="origine">Aussi appelé « dark launch » : la version tourne dans l'ombre.</span></div>
+  </div>
+  <div class="bas">
+    <div class="b"><b>Configuration :</b> ConfigMap (réglages) et Secret (mots de passe, en base64, pas chiffré), injectés par <code>env</code>, <code>envFrom</code> ou un volume.</div>
+    <div class="b"><b>Sondes :</b> startup (« réveillé ? »), readiness (« prêt à recevoir des clients ? »), liveness (« toujours vivant ? », sinon redémarrage).</div>
+  </div>
+</section>
 <section id="c9-incident" data-transition="fade" style="background:#1F2A44;padding:90px 110px;display:flex;flex-direction:column;gap:36px;font-family:'DM Sans',sans-serif;color:#F4F6F8">
 <p style="font-family:'DM Sans',sans-serif;font-size:24px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#1F2A44;background:#F2C14E;align-self:flex-start;padding:8px 18px;border-radius:8px">Chapitre 9 · l&#x27;incident</p><p style="font-size:30px;color:#B8C2D1">Jeudi · 6h50</p><h1 style="font-family:'Fraunces',serif;font-size:70px;line-height:1.08;font-weight:700;color:#F4F6F8">47 rendez-vous perdus</h1><blockquote style="font-family:'Fraunces',serif;font-size:40px;line-height:1.3;color:#F2C14E;border-left:8px solid #E4572E;padding-left:34px;font-style:italic">« J&#x27;ai passé la matinée au téléphone avec des études en colère. »<br><span style="font-family:'DM Sans',sans-serif;font-size:26px;font-style:normal;color:#B8C2D1">— Léa</span></blockquote><ul style="font-size:30px;line-height:1.35;color:#F4F6F8;list-style:square;padding-left:40px"><li style="margin:0 0 18px;padding-left:10px">worker-2 a redémarré pour une mise à jour de sécurité.</li><li style="margin:0 0 18px;padding-left:10px">Le pod PostgreSQL a été recréé, avec un emptyDir neuf.</li></ul>
 </section>

@@ -1,0 +1,49 @@
+{
+  "title": "Docker et Kubernetes · Jour 3",
+  "order": [
+    "j3-debut",
+    "r2-cluster",
+    "r2-objets",
+    "r2-livrer",
+    "c9-incident",
+    "c9-stockage",
+    "c9-tp",
+    "c10-incident",
+    "c10-rbac",
+    "c10-reseau-durcissement",
+    "pause-j3-matin",
+    "c10-tp",
+    "dejeuner-j3",
+    "c11-incident",
+    "c11-ingress",
+    "c11-tp",
+    "c12-incident",
+    "c12-helm",
+    "pause-j3-aprem",
+    "c12-tp",
+    "epilogue",
+    "qcm-j3",
+    "fin"
+  ],
+  "faces": {
+    "titre": {
+      "family": "Fraunces",
+      "href": "https://fonts.googleapis.com/css2?family=Fraunces:wght@400;700&display=swap"
+    },
+    "texte": {
+      "family": "DM Sans",
+      "href": "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700&display=swap"
+    },
+    "code": {
+      "family": "JetBrains Mono",
+      "href": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap"
+    }
+  },
+  "sections": [
+    {
+      "title": "Jour 3 · Production",
+      "description": "Récapitulatif du jour 2, stockage, sécurité, réseau et Helm",
+      "start": 0
+    }
+  ]
+}
