@@ -22,9 +22,7 @@
 
 > **Rappel – StatefulSet** (TP 09) : la base est désormais un StatefulSet dont l'unique pod s'appelle toujours `postgres-0` ; `rollout status statefulset postgres` attend qu'il soit prêt.
 
-> **À savoir – `--ignore-not-found` et `jq -r`** : `--ignore-not-found` évite une erreur quand l'objet à supprimer n'existe pas (la commande ne fait alors rien). `jq -r .version` extrait le seul champ `version` de la réponse JSON, sans guillemets (`-r` : texte brut).
-
-**Pourquoi :** vous repartez de la correction du TP 09 (la base en StatefulSet `postgres-0`), identique pour tous, et vous vérifiez que Huiteo répond avant de commencer à le sécuriser.
+**Pourquoi :** vous repartez de la correction du TP 09 (la base en StatefulSet `postgres-0`), identique pour tous ; avant de l'appliquer, vous regardez ce que contient la branche : les manifestes de départ dans `k8s/` et les fichiers fournis par ce TP dans `tp/10-securite/`.
 
 ```bash
 # Se placer dans le dépôt de Huiteo
@@ -35,6 +33,25 @@ git fetch
 git stash -u
 # Passer sur la branche de ce TP
 git checkout tp-10-securite
+# Lister les manifestes de départ (la correction du TP 09)
+ls k8s/
+# Lister les fichiers fournis par ce TP, sous-dossier compris
+ls -R tp/10-securite/
+# Relire le manifeste de la base avant de l'appliquer
+cat k8s/10-postgres.yaml
+```
+
+**Attendu :** `Switched to branch 'tp-10-securite'` ; dans `k8s/` : `00-namespace.yaml  01-configmap.yaml  02-secret.yaml  10-postgres.yaml  20-api.yaml  30-front.yaml  31-front-lb.yaml` ; dans `tp/10-securite/` : `05-serviceaccounts.yaml  README.md  securite`, et dans `tp/10-securite/securite/` : `00-equipe.yaml  10-rbac.yaml  20-networkpolicies.yaml` (ils servent en parties A, B et C) ; puis le contenu de `k8s/10-postgres.yaml`.
+
+> **À lire dans `k8s/10-postgres.yaml`** : `kind: StatefulSet` et `name: postgres` : la base est un StatefulSet, d'où l'unique pod `postgres-0` (`replicas: 1`) ; `serviceName: postgres-headless` renvoie au Service `clusterIP: None` défini en bas du fichier. Dans le gabarit, les étiquettes `app: postgres` et `tier: donnees` : c'est `tier: donnees` que les Network Policies viseront en partie C. Sous `volumeClaimTemplates`, `storageClassName: local-path-retain` et `storage: 1Gi` : le volume de données de la base, créé au TP 09. Les fichiers `20-api.yaml` et `30-front.yaml` portent de même `tier: back` et `tier: front`.
+
+> **À savoir – `--ignore-not-found`** : `--ignore-not-found` évite une erreur quand l'objet à supprimer n'existe pas (la commande ne fait alors rien).
+
+> **À savoir – JSON et `jq -r`** : l'API de Huiteo répond à `/api/info` par un document JSON, c'est-à-dire des paires `"champ": valeur` entre accolades (ici `version`, `hote`, `message`). Les objets Kubernetes sont eux aussi des documents structurés : on les écrit en YAML, l'API Server les renvoie en JSON. `jq -r .version` va chercher le seul champ `version` de ce document et l'affiche sans guillemets (`-r` : texte brut) : on obtient une valeur exacte, utilisable dans un script ou une commande suivante. On affiche d'abord la réponse entière pour voir où se trouve le champ.
+
+**Pourquoi :** on applique l'état de départ, puis on vérifie que Huiteo répond avant de commencer à le sécuriser.
+
+```bash
 # Si la base est encore un Deployment (TP 09 non terminé), le supprimer pour laisser la place au StatefulSet
 kubectl -n huiteo delete deployment postgres --ignore-not-found
 # Appliquer l'état de départ : base en StatefulSet, API, site
@@ -43,11 +60,13 @@ kubectl apply -f k8s/
 kubectl -n huiteo rollout status statefulset postgres
 # Attendre que l'API soit prête
 kubectl -n huiteo rollout status deployment api
+# Afficher la réponse JSON complète de l'API, pour voir ses champs
+curl -s http://10.10.0.201/api/info
 # Vérifier que le site répond en affichant la version de l'API
 curl -s http://10.10.0.201/api/info | jq -r .version
 ```
 
-**Attendu :** `statefulset rolling update complete …` (ou un message équivalent), `deployment "api" successfully rolled out`, puis la version de l'API : `1.1`.
+**Attendu :** `statefulset rolling update complete …` (ou un message équivalent), `deployment "api" successfully rolled out`, puis une ligne JSON avec `"hote":"api-…"`, `"message":"Rendez-vous de …"` (le `MESSAGE_ACCUEIL` de `k8s/01-configmap.yaml`, les lettres accentuées pouvant s'afficher codées, `é` pour `é`) et `"version":"1.1"`, puis la version seule : `1.1`.
 
 Si vous n'aviez pas fini le TP 09, la base est neuve (un nouveau volume) : l'API recrée les tables, sans rendez-vous.
 
@@ -60,6 +79,19 @@ Si vous n'aviez pas fini le TP 09, la base est neuve (un nouveau volume) : l'API
 > **À savoir – ServiceAccount** : une identité gérée par Kubernetes lui-même et rangée dans un namespace. Elle sert normalement aux programmes (les pods) ; ici, faute d'annuaire, elle représente Karim, Sophie et Léa, rangés dans un namespace `equipe`. Pour l'API Server, son nom complet est `system:serviceaccount:<namespace>:<nom>`, par exemple `system:serviceaccount:equipe:karim`. Kubernetes crée un ServiceAccount `default` dans chaque namespace ; la colonne `SECRETS` vaut `0` car aucun jeton n'est stocké d'avance.
 
 > **À savoir – `kubectl auth can-i` et `--as`** : `kubectl auth can-i <verbe> <ressource> -n <namespace>` demande à l'API Server « a-t-on le droit de… ? » et répond `yes` ou `no`, sans rien exécuter. Avec `--as=<identité>`, l'administrateur pose la question *à la place* d'une autre identité (emprunt d'identité, réservé aux comptes qui en ont le droit), sans connaître ses identifiants.
+
+**Pourquoi :** avant de créer les identités, on lit le fichier fourni qui les décrit.
+
+```bash
+# Lister les manifestes de sécurité fournis
+ls tp/10-securite/securite/
+# Lire le fichier des identités de l'équipe
+cat tp/10-securite/securite/00-equipe.yaml
+```
+
+**Attendu :** `00-equipe.yaml  10-rbac.yaml  20-networkpolicies.yaml`, puis 24 lignes : un Namespace et trois ServiceAccounts séparés par `---`.
+
+> **À lire dans `00-equipe.yaml`** : les deux lignes de commentaire du début disent pourquoi on utilise des ServiceAccounts (« Dans un vrai cluster, ce seraient des utilisateurs d'un annuaire (OIDC) ; ici, des ServiceAccounts dont on tire des jetons »). Puis `apiVersion: v1` (le groupe cœur de l'API), `kind: Namespace`, `name: equipe` : le namespace qui range les identités. Trois fois ensuite `kind: ServiceAccount` avec `name: karim` (puis `sophie`, `lea`) et `namespace: equipe`. Aucun droit n'apparaît dans ce fichier : il ne contient que des identités.
 
 **Pourquoi :** Karim (développeur), Sophie (opératrice) et Léa (administratrice) ont besoin d'une identité dans le cluster. On les crée, puis on constate qu'une identité seule n'a aucun droit.
 
@@ -76,7 +108,7 @@ kubectl auth can-i list pods -n huiteo --as=system:serviceaccount:equipe:karim
 
 Réponse : `no`. Une identité sans aucun rôle n'a aucun droit.
 
-> Dans un vrai cluster, Karim, Sophie et Léa seraient des utilisateurs d'un annuaire (OIDC : Entra ID, Keycloak…), et les rôles seraient donnés à des groupes. Ici, on utilise des ServiceAccounts, dont on peut tirer des jetons sans annuaire.
+> Comme le dit le commentaire en tête de `00-equipe.yaml`, dans un vrai cluster Karim, Sophie et Léa seraient des utilisateurs d'un annuaire (OIDC). Ici, on utilise des ServiceAccounts, dont on peut tirer des jetons sans annuaire (partie A4).
 
 ### A2. Le rôle développeur
 
@@ -93,11 +125,30 @@ cp tp/10-securite/securite/00-equipe.yaml tp/10-securite/securite/10-rbac.yaml k
 
 **Attendu :** aucune sortie ; `k8s/securite/` contient `00-equipe.yaml` et `10-rbac.yaml`.
 
-Dans `k8s/securite/10-rbac.yaml`, remplacez `rules: []` du Role `developpeur` par :
-
-> **À savoir – Role, ClusterRole et bindings** : un **Role** est une liste de droits valable dans un seul namespace ; un **ClusterRole**, une liste de droits valable dans tout le cluster (y compris pour les objets sans namespace, comme les nœuds ou les PV). Un rôle seul ne donne rien : un **RoleBinding** l'attribue à une identité dans un namespace, un **ClusterRoleBinding** dans tout le cluster. `cluster-admin` est un ClusterRole fourni par Kubernetes, qui donne tous les droits. Chez Huiteo : Karim reçoit un Role dans `huiteo`, Sophie un ClusterRole, Léa `cluster-admin`.
+> **À savoir – Role, ClusterRole et bindings** : un **Role** est une liste de droits valable dans un seul namespace ; un **ClusterRole**, une liste de droits valable dans tout le cluster (y compris pour les objets sans namespace, comme les nœuds ou les PV, que le ClusterRole `operateur` cite : `"nodes"`, `"persistentvolumes"`). Un rôle seul ne donne rien : un **RoleBinding** l'attribue à une identité dans un namespace, un **ClusterRoleBinding** dans tout le cluster. `cluster-admin` est un ClusterRole fourni par Kubernetes, qui donne tous les droits. Chez Huiteo : Karim reçoit un Role dans `huiteo`, Sophie un ClusterRole, Léa `cluster-admin`.
 
 > **À savoir – une règle RBAC** : chaque règle combine `apiGroups` (la famille d'API : `""` pour le cœur – pods, services… –, `apps` pour les Deployments, ReplicaSets, StatefulSets), `resources` (les types d'objets, en minuscules au pluriel ; `pods/log` est la *sous-ressource* qui donne accès aux journaux) et `verbs` (les actions : `get` lire un objet, `list` les lister, `watch` suivre leurs changements, `patch` en modifier une partie, `update` les remplacer, `create`, `delete`). Les `events` sont les messages affichés en bas de `kubectl describe`.
+
+**Pourquoi :** avant de compléter et d'appliquer les rôles, on lit le fichier fourni en entier : il contient déjà tout, sauf les droits de Karim.
+
+```bash
+# Vérifier le contenu du sous-dossier de sécurité
+ls k8s/securite/
+# Lire les rôles et les bindings fournis
+cat k8s/securite/10-rbac.yaml
+```
+
+**Attendu :** `00-equipe.yaml  10-rbac.yaml`, puis 77 lignes : cinq objets séparés par `---` (Role, RoleBinding, ClusterRole, ClusterRoleBinding, ClusterRoleBinding).
+
+> **À lire dans `10-rbac.yaml`** :
+> - Chaque objet commence par `apiVersion: rbac.authorization.k8s.io/v1` : le groupe d'API de RBAC.
+> - `kind: Role`, `name: developpeur`, `namespace: huiteo` : un rôle valable dans `huiteo` seulement ; `rules: []` (liste vide) : il ne donne encore aucun droit. Les trois lignes `# TODO` disent quoi mettre à la place.
+> - `kind: RoleBinding`, `name: developpeur-karim` : sous `subjects`, l'identité qui reçoit le rôle (`kind: ServiceAccount`, `name: karim`, `namespace: equipe`) ; sous `roleRef`, le rôle donné (`apiGroup: rbac.authorization.k8s.io`, `kind: Role`, `name: developpeur`).
+> - `kind: ClusterRole`, `name: operateur`, sans `namespace` : valable dans tout le cluster. Sa première règle donne `verbs: ["get", "list", "watch"]` sur une longue liste de `resources` (pods, nœuds, PV, Deployments…) dans les `apiGroups` `""`, `apps`, `batch`, `networking.k8s.io`, `storage.k8s.io` ; puis `delete` sur `pods`, `get`/`update`/`patch` sur `deployments/scale` et `statefulsets/scale` (changer le nombre de replicas), `patch` sur `nodes` et `create` sur `pods/eviction` (vider un nœud). Le mot `secrets` n'apparaît nulle part.
+> - `kind: ClusterRoleBinding`, `name: operateur-sophie` : `subjects` = le ServiceAccount `sophie` de `equipe`, `roleRef` = le ClusterRole `operateur`.
+> - `kind: ClusterRoleBinding`, `name: admin-lea` : `roleRef` vers `name: cluster-admin`, le ClusterRole prédéfini (« À réserver à très peu de comptes », dit le commentaire).
+
+Dans `k8s/securite/10-rbac.yaml`, remplacez `rules: []` du Role `developpeur` par :
 
 **Pourquoi :** Karim doit lire ce qui tourne dans `huiteo`, suivre ses logs et relancer une livraison, sans lire les Secrets ni rien supprimer.
 
@@ -111,16 +162,18 @@ rules:
     verbs: ["get", "list", "watch", "patch"]   # patch : permet rollout restart, pas delete
 ```
 
-Supprimez les lignes de commentaire `TODO`, puis lisez le reste du fichier : le RoleBinding de Karim, le ClusterRole `operateur` et le binding de Sophie, le binding de Léa sur `cluster-admin`.
+Supprimez les lignes de commentaire `TODO` ; le reste du fichier (le RoleBinding de Karim, le ClusterRole `operateur` et le binding de Sophie, le binding de Léa sur `cluster-admin`), lu plus haut, ne change pas.
 
-**Pourquoi :** on applique d'un coup tout le sous-dossier de sécurité ; `-R` parcourt aussi les sous-dossiers.
+**Pourquoi :** on relit le Role modifié, puis on applique d'un coup tout le sous-dossier de sécurité ; `-R` parcourt aussi les sous-dossiers.
 
 ```bash
+# Relire le Role developpeur modifié (les 15 premières lignes du fichier)
+head -15 k8s/securite/10-rbac.yaml
 # Appliquer les identités, les rôles et les bindings
 kubectl apply -R -f k8s/securite/
 ```
 
-**Attendu :** `namespace/equipe unchanged`, les trois ServiceAccounts `unchanged`, puis `role.rbac.authorization.k8s.io/developpeur created`, `rolebinding.rbac.authorization.k8s.io/developpeur-karim created`, `clusterrole.rbac.authorization.k8s.io/operateur created`, `clusterrolebinding.rbac.authorization.k8s.io/operateur-sophie created`, `clusterrolebinding.rbac.authorization.k8s.io/admin-lea created`.
+**Attendu :** le Role `developpeur` avec `rules:` suivi des deux règles (`apiGroups: [""]` puis `apiGroups: ["apps"]`), plus de `TODO`, et `---` en dernière ligne ; puis `namespace/equipe unchanged`, les trois ServiceAccounts `unchanged`, puis `role.rbac.authorization.k8s.io/developpeur created`, `rolebinding.rbac.authorization.k8s.io/developpeur-karim created`, `clusterrole.rbac.authorization.k8s.io/operateur created`, `clusterrolebinding.rbac.authorization.k8s.io/operateur-sophie created`, `clusterrolebinding.rbac.authorization.k8s.io/admin-lea created`.
 
 ### A3. Vérifier les droits sans se connecter
 
@@ -167,7 +220,9 @@ kubectl auth can-i --list -n huiteo --as=system:serviceaccount:equipe:karim
 
 ### A4. Se connecter vraiment, avec un jeton
 
-> **À savoir – jeton de ServiceAccount** : `kubectl -n equipe create token karim --duration=2h` demande à l'API Server un jeton (*token*) pour `karim` : une longue chaîne signée (format JWT) qui prouve l'identité et expire au bout de 2 heures. Rien n'est stocké dans le cluster : l'API Server vérifie la signature à chaque requête. `JETON=$( … )` range le jeton dans une variable du shell.
+> **À savoir – jeton de ServiceAccount** : `kubectl -n equipe create token karim --duration=2h` demande à l'API Server un jeton (*token*) pour `karim` : une longue chaîne signée (format JWT) qui prouve l'identité et expire au bout de 2 heures. Rien n'est stocké dans le cluster : l'API Server vérifie la signature à chaque requête.
+
+> **À savoir – ranger le jeton dans une variable** : `JETON=$( … )` exécute la commande entre parenthèses et range ce qu'elle affiche dans la variable du shell `JETON` ; `"$JETON"` la réutilise ensuite, et `echo $JETON` l'affiche. Le jeton fait plusieurs centaines de caractères : le recopier à la main dans la commande suivante serait long et une seule faute le rendrait invalide (`Unauthorized`). On lance d'abord la commande seule pour voir ce qu'elle renvoie, puis on la range dans la variable. Chaque appel fabrique un nouveau jeton, valable lui aussi 2 h : seul celui de la variable sera utilisé. Un jeton est un secret : on ne l'affiche ainsi que sur le lab.
 
 > **À savoir – kubeconfig, utilisateur et contexte** (contextes vus au TP 05) : le fichier `~/.kube/config` range des *clusters* (adresse de l'API Server), des *utilisateurs* (certificat ou jeton) et des *contextes* (un cluster + un utilisateur + un namespace par défaut). `kubectl config set-credentials` y ajoute un utilisateur, `kubectl config set-context` un contexte ; `--context=karim` utilise ce contexte pour une seule commande, sans changer le contexte courant. Le cluster du lab s'appelle `kubernetes`.
 
@@ -176,8 +231,12 @@ kubectl auth can-i --list -n huiteo --as=system:serviceaccount:equipe:karim
 **Pourquoi :** `can-i` ne fait que poser la question. Ici, on se connecte réellement en tant que Karim, avec un jeton, et on essaie de reproduire l'incident.
 
 ```bash
+# Voir ce que renvoie la demande de jeton, sans le ranger
+kubectl -n equipe create token karim --duration=2h
 # Obtenir un jeton de karim valable 2 heures et le garder dans la variable JETON
 JETON=$(kubectl -n equipe create token karim --duration=2h)
+# Afficher le contenu de la variable
+echo $JETON
 # Enregistrer dans le kubeconfig un utilisateur « karim » qui s'authentifie avec ce jeton
 kubectl config set-credentials karim --token="$JETON"
 # Créer un contexte « karim » : ce cluster, cet utilisateur, le namespace huiteo par défaut
@@ -194,7 +253,7 @@ kubectl --context=karim delete deployment api
 kubectl --context=karim rollout restart deployment api
 ```
 
-**Attendu :** les pods et les logs s'affichent ; `get secrets` et `delete` échouent avec `Forbidden` ; le `rollout restart` (un `patch`) passe. En détail : `User "karim" set.`, `Context "karim" created.` ; la liste des pods de `huiteo` ; deux lignes de log JSON de l'API ; `Error from server (Forbidden): secrets is forbidden: User "system:serviceaccount:equipe:karim" cannot list resource "secrets" …` ; `Error from server (Forbidden): deployments.apps "api" is forbidden: … cannot delete resource "deployments" …` ; enfin `deployment.apps/api restarted`.
+**Attendu :** les pods et les logs s'affichent ; `get secrets` et `delete` échouent avec `Forbidden` ; le `rollout restart` (un `patch`) passe. En détail : une longue chaîne sur une seule ligne, qui commence par `eyJ` et contient deux points (`.`) séparant ses trois parties ; la variable seule ne produit aucune sortie ; `echo` affiche une chaîne de même forme (un autre jeton, fabriqué par le second appel) ; `User "karim" set.`, `Context "karim" created.` ; la liste des pods de `huiteo` ; deux lignes de log JSON de l'API ; `Error from server (Forbidden): secrets is forbidden: User "system:serviceaccount:equipe:karim" cannot list resource "secrets" …` ; `Error from server (Forbidden): deployments.apps "api" is forbidden: … cannot delete resource "deployments" …` ; enfin `deployment.apps/api restarted`.
 
 > Ne mettez jamais `--token=…` directement sur la ligne de commande avec le contexte d'administration : le certificat d'administrateur du `kubeconfig` serait utilisé en premier, et vous testeriez les droits de l'administrateur.
 
@@ -208,22 +267,35 @@ kubectl --context=karim rollout restart deployment api
 
 > **Rappel – `kubectl exec`** (TP 09) : `kubectl -n huiteo exec deployment/api -- ls …` lance `ls` à l'intérieur d'un pod de l'API.
 
+> **À savoir – `-o yaml` et `-o jsonpath`** : chaque objet Kubernetes est un document structuré, écrit en YAML dans nos manifestes et renvoyé en JSON par l'API Server. `-o yaml` affiche ce document entier, avec les champs remplis par Kubernetes ; `grep` y retrouve la ligne `serviceAccountName`, placée sous `spec`. `-o jsonpath='{.items[0].spec.serviceAccountName}'` va chercher ce seul champ : `get pod -l app=api` renvoie une liste (`items`) de pods, `[0]` prend le premier, `.spec.serviceAccountName` descend jusqu'au champ ; `{"\n"}` ajoute un retour à la ligne. On obtient ainsi une valeur exacte, réutilisable dans un script ou dans la commande suivante.
+
 **Pourquoi :** les pods aussi ont une identité. On regarde ce que reçoit aujourd'hui un pod de l'API.
 
 ```bash
 # Lister le dossier où Kubernetes dépose le jeton du pod
 kubectl -n huiteo exec deployment/api -- ls /var/run/secrets/kubernetes.io/serviceaccount/
+# Voir où se trouve le champ serviceAccountName dans le document complet des pods de l'API
+kubectl -n huiteo get pod -l app=api -o yaml | grep serviceAccountName
 # Afficher le ServiceAccount utilisé par le premier pod de l'API
 kubectl -n huiteo get pod -l app=api -o jsonpath='{.items[0].spec.serviceAccountName}{"\n"}'
 ```
 
-**Attendu :** `ca.crt`, `namespace`, `token` ; puis `default`.
+**Attendu :** `ca.crt`, `namespace`, `token` ; puis trois lignes `serviceAccountName: default` (une par pod de l'API) ; puis `default`.
 
 Chaque pod reçoit par défaut le jeton du ServiceAccount `default` de son namespace : un attaquant qui prend la main sur l'API pourrait l'utiliser contre l'API Kubernetes.
 
 > **À savoir – `automountServiceAccountToken: false`** : posé sur un ServiceAccount, ce champ demande à Kubernetes de ne pas monter le jeton dans les pods qui l'utilisent. L'API et le site de Huiteo n'appellent jamais l'API Kubernetes : ils n'ont pas besoin de jeton.
 
-**Pourquoi :** on donne à l'API et au site leur propre identité, `api` et `front`, configurées pour ne pas recevoir de jeton.
+**Pourquoi :** on donne à l'API et au site leur propre identité, `api` et `front`, configurées pour ne pas recevoir de jeton. On lit d'abord le fichier fourni.
+
+```bash
+# Lire le manifeste des deux ServiceAccounts fourni par le TP
+cat tp/10-securite/05-serviceaccounts.yaml
+```
+
+**Attendu :** 14 lignes : deux ServiceAccounts séparés par `---`.
+
+> **À lire dans `05-serviceaccounts.yaml`** : le commentaire « Une identité par composant ; aucun des deux n'a besoin de parler à l'API Kubernetes. » ; puis deux fois `apiVersion: v1`, `kind: ServiceAccount`, avec `name: api` (puis `name: front`) et `namespace: huiteo` : ces identités vivent dans le namespace de l'application, à côté des pods qui les utiliseront. Enfin `automountServiceAccountToken: false`, au premier niveau (un ServiceAccount n'a pas de `spec`) : pas de jeton déposé dans les pods qui l'utilisent.
 
 ```bash
 # Copier le manifeste des deux ServiceAccounts dans les manifestes de Huiteo
@@ -238,9 +310,11 @@ Dans `k8s/20-api.yaml`, au niveau `spec` du **gabarit de pod** (juste au-dessus 
 
 > **À savoir – `serviceAccountName` dans le gabarit** : le champ se place dans `spec.template.spec`, la description des pods. Modifier le gabarit déclenche une nouvelle livraison : de nouveaux pods sont créés avec la nouvelle identité. `command terminated with exit code 2` signifie que la commande lancée dans le conteneur a échoué (ici, `ls` ne trouve pas le dossier).
 
-**Pourquoi :** on applique les Deployments modifiés ; les pods sont recréés avec leur nouvelle identité, et on vérifie que le jeton a disparu.
+**Pourquoi :** on relit les deux lignes ajoutées, on applique les Deployments modifiés ; les pods sont recréés avec leur nouvelle identité, et on vérifie que le jeton a disparu.
 
 ```bash
+# Relire les lignes serviceAccountName ajoutées, avec leur numéro de ligne
+grep -n serviceAccountName k8s/20-api.yaml k8s/30-front.yaml
 # Appliquer les manifestes modifiés (API et site avec leur ServiceAccount)
 kubectl apply -f k8s/
 # Attendre que les nouveaux pods de l'API soient prêts
@@ -249,7 +323,7 @@ kubectl -n huiteo rollout status deployment api
 kubectl -n huiteo exec deployment/api -- ls /var/run/secrets/kubernetes.io/serviceaccount/
 ```
 
-**Attendu :** `No such file or directory` : le ServiceAccount `api` a `automountServiceAccountToken: false`. En détail : `deployment.apps/api configured`, `deployment.apps/front configured` ; `deployment "api" successfully rolled out` ; puis `ls: cannot access '/var/run/secrets/kubernetes.io/serviceaccount/': No such file or directory` et `command terminated with exit code 2`.
+**Attendu :** `No such file or directory` : le ServiceAccount `api` a `automountServiceAccountToken: false`. En détail : `k8s/20-api.yaml:29:      serviceAccountName: api` et `k8s/30-front.yaml:28:      serviceAccountName: front` (6 espaces, au même niveau que `containers:`) ; `deployment.apps/api configured`, `deployment.apps/front configured` ; `deployment "api" successfully rolled out` ; puis `ls: cannot access '/var/run/secrets/kubernetes.io/serviceaccount/': No such file or directory` et `command terminated with exit code 2`.
 
 **Question 3** – Dans quel cas un pod a-t-il besoin d'un jeton et de droits RBAC ? Donnez un exemple tiré du lab.
 
@@ -281,6 +355,21 @@ Le pod `pirate`, lancé par n'importe qui dans le namespace, joint l'API et la b
 
 > **À savoir – lire la sortie** : dans `kubectl get networkpolicy`, `POD-SELECTOR` montre les pods visés (`<none>` = sélecteur vide, donc tous). `curl -m 5 -o /dev/null -w "%{http_code}\n"` (TP 06) abandonne après 5 s et n'affiche que le code HTTP : `502` (*Bad Gateway*) ou `504` (*Gateway Timeout*) signifient que nginx, le site, n'a pas pu obtenir de réponse de l'API derrière lui.
 
+**Pourquoi :** avant d'appliquer un pare-feu, on lit ses règles.
+
+```bash
+# Lire les Network Policies fournies
+cat tp/10-securite/securite/20-networkpolicies.yaml
+```
+
+**Attendu :** 28 lignes : deux NetworkPolicies séparées par `---`, puis un commentaire `TODO`.
+
+> **À lire dans `20-networkpolicies.yaml`** :
+> - `apiVersion: networking.k8s.io/v1`, `kind: NetworkPolicy` : le groupe d'API du réseau ; `namespace: huiteo` : une politique ne protège que les pods de son namespace.
+> - `name: refus-par-defaut` : `podSelector: {}` sélectionne tous les pods de `huiteo` ; `policyTypes: ["Ingress"]` filtre leur trafic entrant ; il n'y a **aucune** ligne `ingress:`, donc aucune entrée autorisée : tout est fermé.
+> - `name: front-ouvert` : `podSelector` / `matchLabels` / `tier: front` vise les pods du site ; sa règle `ingress` n'a pas de `from`, seulement `ports` / `port: 8080` : n'importe quelle source peut entrer, mais seulement sur 8080, le port du site (le commentaire cite NodePort, LoadBalancer, Ingress).
+> - Le `TODO` final annonce les deux politiques de l'étape C3, `api-depuis-front` et `postgres-depuis-api`. Rien n'ouvre encore l'API (`tier: back`, port 8000) ni la base (`tier: donnees`, port 5432).
+
 **Pourquoi :** on applique la règle de tout pare-feu : d'abord tout fermer, en ne laissant ouvert que le site, puis on observe la conséquence.
 
 ```bash
@@ -298,13 +387,22 @@ curl -s -m 5 -o /dev/null -w "%{http_code}\n" http://10.10.0.201/api/info
 
 Le fichier contient `refus-par-defaut` (plus rien n'entre dans les pods de `huiteo`) et `front-ouvert` (le site reste joignable sur 8080). Résultat : `504` ou `502`. Le site répond, mais il ne joint plus l'API : on vient de reproduire une panne.
 
-> Les Network Policies ne marchent que si le plugin réseau (CNI) les applique. Calico le fait ; d'autres (flannel seul) les acceptent sans rien appliquer.
+> Les Network Policies ne marchent que si le plugin réseau (CNI) les applique. Sur le lab, c'est Calico, installé à l'étape « 5/9 Réseau des pods : Calico » de `lab/preparer-lab.sh` : le `504` / `502` ci-dessus montre qu'il les applique.
 
 ### C3. Ouvrir ce qui doit l'être
 
-Ajoutez à la fin de `k8s/securite/20-networkpolicies.yaml`, à la place du commentaire `TODO` :
-
 > **À savoir – ouvrir un chemin** : dans une règle `ingress`, `from` liste les sources autorisées (ici avec `podSelector` : les pods du même namespace qui portent telle étiquette) et `ports` les ports autorisés. Les étiquettes `tier` posées au TP 08 servent de repère : `tier: front` pour le site, `tier: back` pour l'API, `tier: donnees` pour la base. Le `---` sépare deux objets dans un même fichier.
+
+**Pourquoi :** les politiques choisissent les pods par leurs étiquettes : on vérifie dans les manifestes les étiquettes `tier` réellement posées sur les gabarits de pods.
+
+```bash
+# Retrouver les étiquettes tier des gabarits de la base, de l'API et du site
+grep -n "tier:" k8s/10-postgres.yaml k8s/20-api.yaml k8s/30-front.yaml
+```
+
+**Attendu :** `k8s/10-postgres.yaml:19:        tier: donnees`, `k8s/20-api.yaml:26:        tier: back`, `k8s/30-front.yaml:25:        tier: front`.
+
+Ajoutez à la fin de `k8s/securite/20-networkpolicies.yaml`, à la place du commentaire `TODO` :
 
 **Pourquoi :** on ouvre seulement les chemins dont Huiteo a besoin : le site vers l'API sur 8000, l'API vers la base sur 5432. Tout le reste reste fermé.
 
@@ -348,9 +446,11 @@ spec:
 
 > **Rappel – sondes** (TP 08) : le kubelet de chaque nœud vérifie régulièrement les conteneurs (`/readyz` pour l'API, `pg_isready` pour la base) ; un pod dont la sonde de disponibilité échoue passe en `0/1` et ne reçoit plus de trafic. `/healthz` est l'adresse de santé de l'API. Dans le script du pirate, `||` n'exécute la suite que si la commande précédente a échoué.
 
-**Pourquoi :** on applique les deux ouvertures, puis on vérifie les deux côtés : le service marche à nouveau, et le pirate reste dehors.
+**Pourquoi :** on relit les noms, étiquettes et ports du fichier complété, on applique les deux ouvertures, puis on vérifie les deux côtés : le service marche à nouveau, et le pirate reste dehors.
 
 ```bash
+# Relire les noms, les étiquettes et les ports des quatre politiques
+grep -n -E "name:|tier:|port:" k8s/securite/20-networkpolicies.yaml
 # Appliquer les deux nouvelles Network Policies
 kubectl apply -f k8s/securite/20-networkpolicies.yaml
 # Vérifier que le site rejoint l'API, qui rejoint la base : compter les études
@@ -362,7 +462,7 @@ kubectl -n huiteo run pirate --rm -i --restart=Never --image=mirror.gcr.io/libra
 kubectl -n huiteo exec deployment/front -- wget -qO- -T 3 http://api:8000/healthz
 ```
 
-**Attendu :** `5` études ; pour le pirate, `API fermée` et `base fermée` ; depuis le site, `{"statut":"ok"}`. En détail : `…/refus-par-defaut unchanged`, `…/front-ouvert unchanged`, `…/api-depuis-front created`, `…/postgres-depuis-api created` ; `5` ; pour le pirate, un message d'expiration de `wget` (`download timed out`), `API fermée`, `base fermée`, `pod "pirate" deleted` ; depuis le site, `{"statut":"ok"}`.
+**Attendu :** `5` études ; pour le pirate, `API fermée` et `base fermée` ; depuis le site, `{"statut":"ok"}`. En détail : d'abord, dans l'ordre, `name: refus-par-defaut` ; `name: front-ouvert`, `tier: front`, `port: 8080` ; `name: api-depuis-front`, `tier: back`, `tier: front`, `port: 8000` ; `name: postgres-depuis-api`, `tier: donnees`, `tier: back`, `port: 5432` ; puis `…/refus-par-defaut unchanged`, `…/front-ouvert unchanged`, `…/api-depuis-front created`, `…/postgres-depuis-api created` ; `5` ; pour le pirate, un message d'expiration de `wget` (`download timed out`), `API fermée`, `base fermée`, `pod "pirate" deleted` ; depuis le site, `{"statut":"ok"}`.
 
 **Question 4** – Les sondes du kubelet (`/readyz`, `pg_isready`) passent-elles encore ? Pourquoi ? Et la résolution DNS du pirate, qui sort vers CoreDNS ?
 
@@ -396,20 +496,22 @@ Ajoutez dans `k8s/00-namespace.yaml`, sous `labels:` :
     pod-security.kubernetes.io/warn: restricted    # avertit pour ce qui n'est pas « restricted »
 ```
 
-**Pourquoi :** on applique ces étiquettes au namespace.
+**Pourquoi :** on relit le manifeste du namespace, puis on applique ces étiquettes au namespace.
 
 ```bash
+# Relire le manifeste du namespace complété
+cat k8s/00-namespace.yaml
 # Appliquer les étiquettes Pod Security au namespace huiteo
 kubectl apply -f k8s/00-namespace.yaml
 ```
 
-**Attendu :** `namespace/huiteo configured`, éventuellement précédé d'avertissements sur les pods existants (ils ne sont pas arrêtés).
+**Attendu :** `kind: Namespace`, `name: huiteo`, puis sous `labels:` trois étiquettes alignées sur 4 espaces : `partie-de: huiteo` (déjà là), `pod-security.kubernetes.io/enforce: baseline` et `pod-security.kubernetes.io/warn: restricted` ; puis `namespace/huiteo configured`, éventuellement précédé d'avertissements sur les pods existants (ils ne sont pas arrêtés).
 
 ### D2. Le SecurityContext de l'API
 
 Dans `k8s/20-api.yaml`, au niveau `spec` du gabarit (à côté de `serviceAccountName: api`) :
 
-> **À savoir – SecurityContext du pod** : le `securityContext` règle les droits des processus du conteneur, comme les options `docker run --user`, `--read-only`, `--cap-drop ALL` du TP 04. Placé dans le `spec` du gabarit, il vaut pour tous les conteneurs du pod : `runAsNonRoot: true` refuse de démarrer un conteneur qui tournerait en root ; `runAsUser` / `runAsGroup` fixent l'UID et le GID Linux (10001 = l'utilisateur `huiteo` créé dans l'image de l'API) ; `seccompProfile: RuntimeDefault` active le filtre d'appels système (*seccomp*) par défaut du runtime de conteneurs, qui bloque les appels au noyau Linux rarement utiles et dangereux.
+> **À savoir – SecurityContext du pod** : le `securityContext` règle les droits des processus du conteneur, comme les options `docker run --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges` du conteneur `front-durci` du TP 04. Placé dans le `spec` du gabarit, il vaut pour tous les conteneurs du pod : `runAsNonRoot: true` refuse de démarrer un conteneur qui tournerait en root ; `runAsUser` / `runAsGroup` fixent l'UID et le GID Linux (10001 = l'utilisateur `huiteo` créé dans l'image de l'API par la ligne `RUN useradd --uid 10001 … huiteo` de `app/api/Dockerfile`, qui finit par `USER 10001`) ; `seccompProfile: RuntimeDefault` active le filtre d'appels système (*seccomp*) par défaut du runtime de conteneurs, qui bloque les appels au noyau Linux rarement utiles et dangereux.
 
 **Pourquoi :** tous les conteneurs du pod tournent sous un utilisateur non root précis, avec le filtre d'appels système par défaut.
 
@@ -424,7 +526,7 @@ Dans `k8s/20-api.yaml`, au niveau `spec` du gabarit (à côté de `serviceAccoun
 
 Dans le conteneur `api`, juste au-dessus de `resources:` :
 
-> **À savoir – SecurityContext du conteneur** : placé dans un conteneur, il complète celui du pod. `allowPrivilegeEscalation: false` empêche un processus d'obtenir plus de droits que son parent (programmes *setuid* comme `sudo`) ; `readOnlyRootFilesystem: true` met le système de fichiers de l'image en lecture seule ; `capabilities: drop: ["ALL"]` retire toutes les *capacités* Linux, ces morceaux du pouvoir de root (changer le propriétaire d'un fichier, ouvrir un port inférieur à 1024…) que le runtime accorde par défaut.
+> **À savoir – SecurityContext du conteneur** : placé dans un conteneur, il complète celui du pod. `allowPrivilegeEscalation: false` empêche un processus d'obtenir plus de droits que son parent (programmes *setuid*, d'où le commentaire `# pas de sudo / setuid` du bloc ci-dessous), comme `--security-opt no-new-privileges` au TP 04 ; `readOnlyRootFilesystem: true` met le système de fichiers de l'image en lecture seule, comme `--read-only` ; `capabilities: drop: ["ALL"]` retire toutes les *capacités* Linux, ces morceaux du pouvoir de root (par exemple ouvrir un port inférieur à 1024) que le runtime accorde par défaut, comme `--cap-drop ALL`. L'API écoute sur 8000 et le site sur 8080 (`containerPort`) : aucune capacité ne leur est nécessaire.
 
 **Pourquoi :** le conteneur ne peut ni gagner de privilèges, ni écrire dans son image, ni garder de capacités Linux ; seul `/tmp` reste inscriptible.
 
@@ -441,7 +543,7 @@ Dans le conteneur `api`, juste au-dessus de `resources:` :
 
 Et à la fin du gabarit, au même niveau que `containers:` :
 
-> **Rappel – `emptyDir`** (TP 09) : un dossier vide lié à la vie du pod ; parfait pour des fichiers temporaires.
+> **Rappel – `emptyDir`** (TP 09) : un dossier vide lié à la vie du pod ; parfait pour des fichiers temporaires. Il joue le rôle du `--tmpfs /tmp` du TP 04.
 
 **Pourquoi :** le volume `tmp` monté plus haut doit être déclaré ; un `emptyDir` suffit pour des fichiers temporaires.
 
@@ -451,13 +553,15 @@ Et à la fin du gabarit, au même niveau que `containers:` :
           emptyDir: {}
 ```
 
-Faites de même pour `k8s/30-front.yaml` avec `runAsUser: 101` et `runAsGroup: 101` (l'utilisateur nginx de l'image).
+Faites de même pour `k8s/30-front.yaml` avec `runAsUser: 101` et `runAsGroup: 101` (l'utilisateur nginx de l'image : `app/front/Dockerfile` part de `nginx-unprivileged` et finit par `USER 101`).
 
 > **À savoir – `id` et `touch`** : `id` affiche l'utilisateur et les groupes du processus (`uid=…`, `gid=…`) ; `touch` crée un fichier vide, ce qui teste si un dossier est inscriptible. `/app` est le dossier du code de l'API dans l'image.
 
-**Pourquoi :** on applique le durcissement, puis on vérifie que l'API tourne bien en non root, ne peut plus écrire dans son code, peut encore écrire dans `/tmp`, et que le site fonctionne toujours.
+**Pourquoi :** on relit les blocs ajoutés (une erreur d'indentation se voit ici), on applique le durcissement, puis on vérifie que l'API tourne bien en non root, ne peut plus écrire dans son code, peut encore écrire dans `/tmp`, et que le site fonctionne toujours.
 
 ```bash
+# Relire les deux blocs securityContext de chaque fichier et les 6 lignes qui suivent
+grep -n -A6 "securityContext:" k8s/20-api.yaml k8s/30-front.yaml
 # Appliquer les Deployments durcis
 kubectl apply -f k8s/
 # Attendre que les nouveaux pods de l'API soient prêts
@@ -474,7 +578,7 @@ curl -s http://10.10.0.201/api/info | jq -r .version
 kubectl label --dry-run=server --overwrite namespace huiteo pod-security.kubernetes.io/enforce=restricted
 ```
 
-**Attendu :** `uid=10001`, `Read-only file system` pour `/app`, `/tmp inscriptible`, le site répond. La dernière commande ne signale plus que `postgres-0` : l'image PostgreSQL démarre en root pour préparer son dossier de données, c'est pourquoi le namespace reste en `baseline`. En détail : `deployment.apps/api configured`, `deployment.apps/front configured` ; les deux `successfully rolled out` ; `uid=10001(huiteo) gid=10001 groups=10001`, puis `touch: cannot touch '/app/pirate': Read-only file system` et `command terminated with exit code 1` ; `/tmp inscriptible` ; `1.1` ; enfin un seul avertissement, pour `postgres-0`, et `namespace/huiteo labeled (server dry run)`.
+**Attendu :** `uid=10001`, `Read-only file system` pour `/app`, `/tmp inscriptible`, le site répond. La dernière commande ne signale plus que `postgres-0` : l'image PostgreSQL démarre en root pour préparer son dossier de données, c'est pourquoi le namespace reste en `baseline`. En détail : pour chaque fichier, deux blocs : `securityContext:` sur 6 espaces suivi de `runAsNonRoot: true`, `runAsUser: 10001` (ou `101`), `runAsGroup`, `seccompProfile:`, `type: RuntimeDefault` et `containers:` ; puis `securityContext:` sur 10 espaces suivi de `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities:`, `drop: ["ALL"]`, `volumeMounts:`, `- name: tmp` ; ensuite `deployment.apps/api configured`, `deployment.apps/front configured` ; les deux `successfully rolled out` ; `uid=10001(huiteo) gid=10001 groups=10001`, puis `touch: cannot touch '/app/pirate': Read-only file system` et `command terminated with exit code 1` ; `/tmp inscriptible` ; `1.1` ; enfin un seul avertissement, pour `postgres-0`, et `namespace/huiteo labeled (server dry run)`.
 
 **Question 6** – Pourquoi `readOnlyRootFilesystem` impose-t-il un volume sur `/tmp` ? Qu'apporte-t-il face à une faille dans l'API ?
 
