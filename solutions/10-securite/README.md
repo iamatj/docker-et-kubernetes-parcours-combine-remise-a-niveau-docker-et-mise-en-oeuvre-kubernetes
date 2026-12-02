@@ -12,7 +12,7 @@ Fichiers corrigés : `solutions/10-securite/k8s/` (`00-namespace.yaml`, `05-serv
 | `delete deployments -n huiteo` | non | non | oui |
 | `list pods -n kube-system` | non | oui | oui |
 | `delete pods -n huiteo` | non | oui | oui |
-| `update deployments/scale -n huiteo` | non | oui | oui |
+| `update deployments --subresource=scale -n huiteo` | non | oui | oui |
 | `create clusterrolebindings` | non | non | oui |
 
 **1.** Non dans les deux cas : ni `developpeur` ni `operateur` n'ont le verbe `delete` sur les Deployments. Sophie peut supprimer un **pod** (il sera recréé par son ReplicaSet), pas l'application. Un Role vaut pour un seul namespace (Karim travaille sur `huiteo`) ; un ClusterRole lié par un ClusterRoleBinding vaut pour tout le cluster, et pour des ressources sans namespace comme les nœuds et les PV (Sophie exploite tout le cluster). Un ClusterRole peut aussi être lié par un simple RoleBinding, pour le réutiliser dans un seul namespace.
