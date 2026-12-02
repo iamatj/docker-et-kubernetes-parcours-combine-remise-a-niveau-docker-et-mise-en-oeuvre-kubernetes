@@ -5,7 +5,7 @@ metadata:
   labels:
     {{- include "huiteo.labels" . | nindent 4 }}
 spec:
-  replicas: {{ fail "TODO 1 (tp/12-helm/README.md, étape 3) : replicas doit venir de .Values.api.replicas" }}
+  replicas: {{ fail "TODO 3 (tp/12-helm/README.md, étape 3) : replicas doit venir de .Values.api.replicas" }}
   strategy:
     rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
   selector:
