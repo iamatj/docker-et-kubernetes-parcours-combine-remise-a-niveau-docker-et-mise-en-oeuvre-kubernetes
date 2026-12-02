@@ -8,6 +8,8 @@
 
 > Samedi, 8h02. Karim livre l'API 1.1 avant le rush du week-end. Pendant une minute, une partie des clients voit « API injoignable ». Pire : à 8h20, quelqu'un livre une version `1.2`… qui n'a jamais été publiée. Sophie doit revenir en arrière, vite, sans savoir quelle version tournait juste avant.
 
+> **Où taper les commandes** : toutes les commandes se tapent dans le terminal de **`client`**. Quand une commande doit agir sur un autre nœud, elle commence par `ssh formation@<nœud>` : la commande entre apostrophes s'exécute là-bas, le résultat s'affiche ici, et vous restez sur `client`.
+
 ## Objectifs
 
 - Observer une mise à jour progressive (rolling update) et mesurer les erreurs qu'elle provoque.
@@ -16,6 +18,8 @@
 - Exposer le site à l'extérieur du cluster avec un Service LoadBalancer.
 
 ## Point de départ
+
+> **À savoir – rappels pour repartir (TP 05 et 06)** : `kubectl apply -f k8s/` envoie au cluster tous les fichiers du dossier ; Kubernetes compare et ne modifie que ce qui diffère (d'où `unchanged` ou `configured`). `-n huiteo` vise le namespace de Huiteo. `kubectl rollout status deployment api` suit la mise à jour en cours du Deployment et rend la main quand tous ses pods sont à jour et prêts. Dans `get deployment`, la colonne `READY` se lit « pods prêts / pods demandés ».
 
 **Pourquoi :** vous repartez d'un état propre et identique pour tous : la correction du TP 06, appliquée dans le cluster.
 
@@ -53,6 +57,10 @@ Les deux fonctions du bloc ci-dessous sont vos outils de mesure pour tout le TP 
 
 Attention : ces fonctions n'existent que dans le terminal où vous les avez collées. Si vous ouvrez un nouveau terminal, recollez le bloc. Cette « sonde » est un simple client qui mesure de l'extérieur ; elle n'a rien à voir avec les sondes Kubernetes du TP 08.
 
+> **À savoir – fonction bash, arrière-plan et jobs** : une fonction bash est un raccourci : on la définit une fois (`nom() { … }`), puis taper `nom` exécute tout le bloc. Le `&` final lance la boucle **en arrière-plan** : le terminal rend la main tout de suite et affiche `[1] <numéro>` (le numéro de job entre crochets, puis le numéro de processus). `jobs` liste ces tâches de fond du terminal et `kill %1` arrête le job n° 1. Dans le bloc : `: > fichier` vide le fichier, `>>` ajoute à la fin, `sort | uniq -c` trie les lignes puis compte les lignes identiques.
+
+> **À savoir – les codes HTTP** : chaque réponse web porte un code à trois chiffres. `200` = la requête a réussi ; `502` (Bad Gateway) = le site nginx a répondu, mais n'a pas réussi à joindre l'API derrière lui. `000` n'est pas un vrai code : c'est ce que `curl` écrit quand il n'a reçu aucune réponse (ici, au bout de 2 s, à cause de `-m 2`).
+
 **Pourquoi :** pour savoir si une mise à jour coupe le service, il faut un client qui interroge Huiteo en continu pendant qu'elle se déroule, et compter ses échecs.
 
 ```bash
@@ -70,6 +78,12 @@ sonde; sleep 5; bilan
 **Attendu :** une ligne `[1] <numéro>` (la boucle est lancée), puis `Réponses :` suivi d'une seule ligne du type `     24 200` (le nombre varie). Uniquement des `200`. `000` voudrait dire « pas de réponse en 2 secondes », `502` « le site n'a pas pu joindre l'API ».
 
 ### 2. Une mise à jour avec la stratégie par défaut (12 min)
+
+> **À savoir – rolling update et stratégie** : un Deployment se met à jour quand on change son **gabarit de pod** (`spec.template`, par exemple l'image). Sa **stratégie** (`spec.strategy`) dit comment : `RollingUpdate` (le choix par défaut) remplace les pods petit à petit, `Recreate` les arrête tous avant de lancer les nouveaux. Deux réglages encadrent le RollingUpdate : `maxSurge` = combien de pods **en plus** du nombre demandé sont tolérés pendant la mise à jour, `maxUnavailable` = combien de pods **en moins** ; ils s'écrivent en nombre de pods ou en pourcentage des replicas.
+
+> **À savoir – `-o jsonpath` (rappel du TP 05)** : au lieu d'un tableau, `-o jsonpath='{…}'` n'affiche qu'un champ de l'objet, désigné par son chemin : `{.spec.strategy}` = le champ `strategy` sous `spec`. `{"\n"}` ajoute seulement un retour à la ligne.
+
+> **À savoir – `kubectl set image`** : `kubectl set image deployment/api api=<image>` change, directement dans le cluster, l'image du conteneur nommé `api` (à gauche du `=`) dans le Deployment `api`. C'est une commande **impérative** : le fichier `k8s/20-api.yaml` n'est pas modifié. Une image se désigne par `registre/nom:tag` : ici le registre de GitHub `ghcr.io`, l'image `iamatj/huiteo-api` et la version (tag) `1.1`. Pendant la mise à jour, `rollout status` affiche des lignes `Waiting…` qui disent combien de nouveaux pods sont déjà en place.
 
 **Pourquoi :** voir ce que fait Kubernetes quand on ne lui dit rien sur la façon de mettre à jour, et mesurer les erreurs que vivraient les clients de Huiteo.
 
@@ -95,6 +109,8 @@ sleep 3; bilan
 
 Une fois la mise à jour terminée, regardez les ReplicaSets :
 
+> **À savoir – ReplicaSet et `-l` (rappels des TP 05 et 06)** : un ReplicaSet est l'objet qui maintient un nombre donné de pods identiques ; le Deployment en crée un par version du gabarit, nommé `api-<suffixe>` (le suffixe est une empreinte du gabarit). `-l app=api` ne garde que les objets dont l'étiquette `app` vaut `api`. Colonnes : `DESIRED` = pods demandés, `CURRENT` = pods existants, `READY` = pods prêts.
+
 **Pourquoi :** un Deployment ne gère pas les pods directement : il passe par un ReplicaSet par version. La mise à jour consiste à faire monter le nouveau et descendre l'ancien.
 
 ```bash
@@ -109,6 +125,10 @@ Deux ReplicaSets : l'ancien (version 1.0) descendu à 0, le nouveau (1.1) monté
 **Question 1** – Combien d'erreurs la sonde a-t-elle vues ? Avec `maxSurge: 25%` et `maxUnavailable: 25%` sur 3 replicas, combien de pods au maximum et au minimum pendant la mise à jour ? Pourquoi y a-t-il des erreurs alors qu'il reste toujours des pods ?
 
 ### 3. L'historique et le retour arrière (8 min)
+
+> **À savoir – révisions, `rollout history` et `rollout undo`** : chaque nouvelle version du gabarit d'un Deployment est une **révision**, numérotée ; Kubernetes garde les anciens ReplicaSets (à 0 pod), ce qui permet d'y revenir. `rollout history` liste les révisions ; sa colonne `CHANGE-CAUSE` affiche la description de chacune si quelqu'un l'a écrite, sinon `<none>`. `--revision=2` affiche le gabarit complet de la révision 2, et `| grep Image` ne garde que les lignes qui contiennent « Image ». `rollout undo` remet le gabarit de la révision précédente, par une nouvelle mise à jour progressive.
+
+> **À savoir – `jq -r` (rappel)** : `jq` lit du JSON ; `jq -r .version` en extrait le champ `version` et l'affiche brut, sans guillemets.
 
 **Pourquoi :** c'est la situation de Sophie à 8h20 : retrouver ce qui tournait avant, et y revenir en une commande.
 
@@ -137,6 +157,8 @@ Ouvrez `k8s/20-api.yaml` et modifiez le Deployment :
 
 1. dans `metadata`, sous `namespace: huiteo`, ajoutez :
 
+   > **À savoir – annotation** : une annotation est une paire clé : valeur rangée dans `metadata.annotations` d'un objet, pour le **décrire** (texte libre) ; contrairement à une étiquette, elle ne sert pas à sélectionner des objets. Le Deployment recopie son annotation `kubernetes.io/change-cause` sur le ReplicaSet de chaque nouvelle révision, et c'est elle que `rollout history` affiche dans `CHANGE-CAUSE`.
+
    **Pourquoi :** cette annotation remplit la colonne `CHANGE-CAUSE` de l'historique : chaque révision dira ce qu'elle contient.
 
    ```yaml
@@ -145,6 +167,8 @@ Ouvrez `k8s/20-api.yaml` et modifiez le Deployment :
    ```
 
 2. dans `spec`, sous `replicas: 3`, ajoutez :
+
+   > **À savoir – `minReadySeconds`** : un nouveau pod prêt n'est compté comme **disponible** (colonne `AVAILABLE` de `get deployment`) qu'après être resté prêt pendant `minReadySeconds` secondes (0 par défaut). Avec `maxUnavailable: 0`, Kubernetes attend donc ce délai avant d'arrêter un ancien pod et de passer au suivant. Ici, `maxSurge` et `maxUnavailable` sont donnés en nombre de pods, plus en pourcentage.
 
    **Pourquoi :** on remplace la stratégie par défaut par une stratégie qui n'arrête jamais un ancien pod avant qu'un nouveau soit disponible.
 
@@ -158,6 +182,8 @@ Ouvrez `k8s/20-api.yaml` et modifiez le Deployment :
    ```
 
 3. remplacez l'image par `ghcr.io/iamatj/huiteo-api:1.1`.
+
+> **À savoir – `kubectl diff` et `grep -E`** : `kubectl diff -f fichier` compare le fichier à l'objet qui tourne dans le cluster et affiche ce que l'`apply` changerait, sans rien appliquer : une ligne qui commence par `-` est une valeur actuelle qui disparaîtrait, une ligne qui commence par `+` une valeur qui serait ajoutée. `grep -E '^[+-] '` filtre avec une expression régulière : les lignes qui **commencent** (`^`) par `+` ou `-` suivi d'un espace, ce qui écarte les en-têtes `+++` et `---` du diff.
 
 **Pourquoi :** cette fois, la mise à jour passe par le fichier, qui reste la référence dans Git ; on relit d'abord ce qui va changer, puis on mesure.
 
@@ -186,6 +212,8 @@ Ajoutez la même `strategy`, le même `minReadySeconds`, et l'annotation `kubern
 
 ### 5. La version qui n'existe pas (15 min)
 
+> **À savoir – `--timeout`** : `rollout status` attend normalement la fin de la mise à jour, aussi longtemps qu'il le faut ; `--timeout=60s` lui fait abandonner l'attente au bout de 60 s, avec le message `error: timed out waiting for the condition`. Abandonner l'attente n'annule rien : la mise à jour continue, ou reste bloquée, dans le cluster.
+
 **Pourquoi :** rejouer l'erreur de 8h20 (livrer une image qui n'a jamais été publiée) et vérifier que la nouvelle stratégie protège le site.
 
 ```bash
@@ -200,6 +228,8 @@ kubectl -n huiteo rollout status deployment api --timeout=60s
 **Attendu :** `deployment.apps/api image updated`, puis la ligne `Waiting for deployment "api" rollout to finish: 1 out of 3 new replicas have been updated...` qui ne bouge plus.
 
 Après 60 s : `error: timed out waiting for the condition`. Diagnostiquez :
+
+> **À savoir – `ErrImagePull`, `ImagePullBackOff` et `Events`** : avant de lancer un conteneur, le kubelet du nœud télécharge son image depuis le registre. Si le téléchargement échoue (ici le tag `1.2` n'existe pas : `not found`), le pod affiche `ErrImagePull`, puis `ImagePullBackOff` : le kubelet réessaie en espaçant de plus en plus les tentatives (c'est le « back-off »). `describe pod` (TP 05) affiche en bas la section `Events`, le journal de ce qui est arrivé au pod ; `sort -u` trie les lignes et supprime les doublons.
 
 **Pourquoi :** la mise à jour est bloquée ; il faut voir quels pods tournent et lire la raison donnée par Kubernetes.
 
@@ -239,6 +269,8 @@ curl -s http://10.10.0.11:30080/api/info | jq -r .version
 
 Créez `k8s/31-front-lb.yaml` :
 
+> **À savoir – Service LoadBalancer et MetalLB** : un Service `type: LoadBalancer` demande une **adresse externe** devant le cluster. Kubernetes ne la fabrique pas lui-même : sur un cloud, c'est le répartiteur de charge du fournisseur ; sur notre lab, c'est **MetalLB**, déjà installé. MetalLB pioche une adresse dans son pool (`10.10.0.200` à `10.10.0.220`) et répond aux requêtes ARP pour elle sur le réseau du lab, pour que les paquets envoyés à cette adresse arrivent sur un nœud. L'annotation `metallb.io/loadBalancerIPs` réclame une adresse précise du pool. `port` = le port exposé par le Service, `targetPort` = le port où écoute le conteneur.
+
 **Pourquoi :** le NodePort oblige les clients à viser l'adresse d'un nœud et un port exotique ; un Service LoadBalancer donne au site de Huiteo une adresse stable, sur le port 80.
 
 ```yaml
@@ -257,6 +289,8 @@ spec:
     - port: 80            # port exposé sur 10.10.0.201
       targetPort: 8080    # port d'écoute du conteneur nginx
 ```
+
+> **À savoir – les colonnes de `get service`** : `TYPE` = ClusterIP, NodePort ou LoadBalancer ; `CLUSTER-IP` = l'adresse virtuelle interne du Service ; `EXTERNAL-IP` = l'adresse externe (`<none>` si le type n'en a pas, `<pending>` tant qu'elle n'est pas attribuée) ; `PORT(S)` `80:3xxxx/TCP` = port 80 du Service et port de nœud `3xxxx` choisi automatiquement : un LoadBalancer reçoit aussi un NodePort et une ClusterIP.
 
 **Pourquoi :** créer le Service, vérifier l'adresse obtenue, puis passer par elle pour joindre l'API.
 
@@ -277,6 +311,8 @@ curl -s http://10.10.0.201/api/info
 
 ## Fin du TP
 
+> **À savoir – plusieurs types d'objets d'un coup** : `kubectl get deployment,service` liste les deux types en une commande (types séparés par une virgule, sans espace). `jobs`, vu à l'étape 1, liste les tâches encore en arrière-plan dans ce terminal.
+
 **Pourquoi :** ne laisser aucune boucle de `curl` tourner en arrière-plan, et vérifier l'état que le TP 08 reprendra.
 
 ```bash
@@ -296,6 +332,8 @@ Gardez tout en place : le TP 08 part de cet état.
 8. Une base de données en Deployment peut-elle être mise à jour avec `maxSurge: 1` ? Quel risque ?
 
 ## Bonus
+
+> **À savoir – `rollout pause` et `rollout resume`** : `rollout pause` suspend la mise à jour progressive d'un Deployment ; les modifications du gabarit faites ensuite sont enregistrées mais pas déployées. `rollout resume` relance la mise à jour avec tout ce qui a été accumulé.
 
 - `kubectl -n huiteo rollout pause deployment api`, `set image … 1.0`, observer, puis `rollout resume`.
 - `kubectl -n huiteo get replicaset -l app=api` : combien d'anciens ReplicaSets sont conservés, et quel champ du Deployment règle ce nombre ?
