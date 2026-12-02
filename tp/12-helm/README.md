@@ -12,8 +12,19 @@ Le TP se termine à 16h30 : la clôture (QCM, synthèse, évaluation) occupe les
 
 > **Où taper les commandes** : toutes les commandes se tapent dans le terminal de **`client`**. Quand une commande doit agir sur un autre nœud, elle commence par `ssh formation@<nœud>` : la commande entre apostrophes s'exécute là-bas, le résultat s'affiche ici, et vous restez sur `client`.
 
+## À quoi sert Helm
+
+> **À savoir – une même application, plusieurs environnements** : Huiteo doit tourner dans deux environnements : la **production**, dans le namespace `huiteo` (NodePort `30080`, message `Rendez-vous de décembre : réservez votre créneau !`), et la **préproduction**, dans le namespace `huiteo-preprod` (NodePort `30081`, message `PRÉPRODUCTION – rendez-vous fictifs`, une seule API). Ce sont les **mêmes** objets (une API, un site, une base PostgreSQL) avec quelques **paramètres** différents. Au lieu de recopier les manifests, Helm part d'**un seul modèle**, le chart `huiteo` : tout ce qui change d'un environnement à l'autre y est **variabilisé**, c'est-à-dire remplacé par une valeur rangée dans `values.yaml`. La première ligne du `values.yaml` du TP le dit : `# Valeurs par défaut : un environnement de démonstration. Surchargez-les avec -f values-<env>.yaml ou --set.` Chaque environnement **surcharge** ces valeurs par défaut : avec un fichier `-f` (ici `values-preprod.yaml`, six lignes) et avec `--set` sur la ligne de commande (ici le mot de passe de la base, qui ne doit pas être écrit dans Git).
+
+> **À savoir – gérer des versions** : chaque installation du chart est une **release** (ici `huiteo`, dans `huiteo-preprod`). Helm en garde l'historique : `helm upgrade` livre une nouvelle version (vous passerez l'API et le site en `1.1`) et crée une nouvelle révision ; `helm history` les liste ; `helm rollback` revient à une révision précédente en une commande.
+
+Dans ce TP, vous installez la **préproduction** avec le chart. La **production** reste celle déployée avec les manifests de `k8s/` depuis le TP 06 : vous ne la touchez pas, vous vérifiez seulement qu'elle n'a pas bougé (la question 6 demande lequel des deux garder pour la production).
+
+> **Ouverture – GitOps et Argo CD** (non installé sur le lab, rien à taper) : la suite logique est de ranger le chart et les fichiers de valeurs de chaque environnement **dans Git**. Un outil **GitOps** comme **Argo CD**, installé dans le cluster, lit ces charts et ces valeurs dans le dépôt, calcule les manifests (comme `helm template`) et redéploie automatiquement, dans chaque environnement, ce qui est écrit dans Git. Git devient la **source de vérité** : on ne lance plus `helm upgrade` à la main, on modifie un fichier de valeurs dans Git, et l'outil met le cluster en conformité. Aujourd'hui, vous faites à la main ce que ces outils automatisent.
+
 ## Objectifs
 
+- Comprendre à quoi sert Helm : un seul modèle pour plusieurs environnements, des valeurs par environnement, des versions.
 - Utiliser Helm comme client : dépôts, charts, releases.
 - Lire la structure d'un chart : `Chart.yaml`, `values.yaml`, `templates/`, helpers.
 - Compléter le chart de Huiteo et l'installer avec des valeurs propres à la préproduction.
@@ -23,7 +34,7 @@ Le TP se termine à 16h30 : la clôture (QCM, synthèse, évaluation) occupe les
 
 > **Rappel – changer de branche** : `git stash -u` range vos modifications locales (fichiers non suivis compris, par exemple les poids modifiés de la route du TP 11) ; elles restent récupérables avec `git stash pop`. `git checkout tp-12-helm` passe ensuite sur la branche du TP.
 
-> **À savoir – Helm et le chart** : **Helm** est le gestionnaire de paquets de Kubernetes, l'équivalent d'`apt` pour un cluster. Un **chart** est un paquet : un dossier qui contient des **modèles** de manifests (dossier `templates/`), des **valeurs par défaut** (`values.yaml`) et une carte d'identité (`Chart.yaml`). Helm remplit les modèles avec les valeurs, puis envoie le résultat au cluster. Helm est un simple programme du poste : il n'installe rien dans le cluster et utilise les mêmes droits que `kubectl` (le fichier `~/.kube/config`).
+> **À savoir – Helm et le chart** : **Helm** est le gestionnaire de paquets de Kubernetes, l'équivalent d'`apt` pour un cluster. Un **chart** est un paquet : un dossier qui contient des **modèles** de manifests (dossier `templates/`), des **valeurs par défaut** (`values.yaml`) et une carte d'identité (`Chart.yaml`). Helm remplit les modèles avec les valeurs, puis envoie le résultat au cluster. Helm est un simple programme du poste : il n'a aucun composant à installer dans le cluster (il y range seulement l'historique de ses releases, dans des Secrets, étape 1) et utilise les mêmes droits que `kubectl` (le fichier `~/.kube/config`).
 
 **Pourquoi :** vous passez sur la branche du TP 12, qui apporte le chart de Huiteo à compléter, et vous vérifiez que l'outil `helm` est installé sur votre poste.
 
@@ -48,7 +59,7 @@ La production (`k8s/`, namespace `huiteo`) reste en place et n'est pas touchée 
 
 ## Étapes
 
-### 1. Helm, vous l'avez déjà utilisé (8 min)
+### 1. Helm, vous l'avez déjà utilisé (7 min)
 
 Le lab a installé Traefik et Headlamp avec Helm :
 
@@ -71,11 +82,13 @@ helm -n traefik history traefik
 helm -n traefik get values traefik
 ```
 
-**Attendu :** deux releases, `traefik` (namespace `traefik`) et `headlamp` (namespace `headlamp`), au statut `deployed` ; deux dépôts, `traefik` (`https://traefik.github.io/charts`) et `headlamp` ; une ligne `traefik/traefik` avec sa version de chart et sa version d'application ; au moins une révision `deployed` ; enfin `USER-SUPPLIED VALUES:` suivi des valeurs du lab (`gatewayClass`, `ingressClass`, `providers`, `service` avec l'adresse `10.10.0.200`).
+**Attendu :** deux releases, `traefik` (namespace `traefik`) et `headlamp` (namespace `headlamp`), au statut `deployed` ; deux dépôts, `traefik` (`https://traefik.github.io/charts`) et `headlamp` ; une ligne `traefik/traefik` avec sa version de chart et sa version d'application ; au moins une révision `deployed` ; enfin `USER-SUPPLIED VALUES:` suivi des valeurs du lab (`gateway`, `gatewayClass`, `ingressClass`, `providers`, `service` avec l'adresse `10.10.0.200`).
+
+C'est déjà le principe de ce TP : le chart de Traefik a des centaines de valeurs par défaut, et le lab n'en a surchargé que quelques-unes.
 
 **Question 1** – Que sont un **chart**, une **release**, un **repository** ? D'où viennent les valeurs affichées par `get values` ?
 
-### 2. La structure d'un chart (7 min)
+### 2. La structure d'un chart (9 min)
 
 Si vous êtes en retard, sautez ce premier bloc et passez directement au chart de Huiteo, plus bas.
 
@@ -100,22 +113,41 @@ Ouvrez maintenant le chart de Huiteo :
 
 > **À savoir – les fichiers d'un chart** : `Chart.yaml` est la carte d'identité : `name`, `version` (la version **du chart**, à augmenter à chaque modification du paquet) et `appVersion` (la version **de l'application** installée, ici Huiteo 1.0). `values.yaml` contient les valeurs par défaut, tout ce qui peut changer d'un environnement à l'autre. `templates/` contient les modèles ; un fichier qui commence par `_`, comme `_helpers.tpl`, ne produit aucun manifest : il range des fonctions communes réutilisées par les modèles.
 
-> **À savoir – la syntaxe des modèles** : tout ce qui est entre `{{ … }}` est calculé par Helm. `{{ .Values.api.replicas }}` lit une valeur (`api` → `replicas` dans `values.yaml`), `{{ .Release.Name }}` le nom de la release. `{{ include "huiteo.labels" . }}` appelle une fonction définie dans `_helpers.tpl` (le `.` lui passe toutes les données), et `| nindent 4` envoie son résultat à une seconde fonction qui passe à la ligne et décale de 4 espaces, pour que le YAML reste bien indenté. La barre `|` enchaîne ainsi les fonctions, comme dans le shell.
+> **À savoir – la syntaxe des modèles** : tout ce qui est entre `{{ … }}` est calculé par Helm. `{{ .Values.api.replicas }}` lit une valeur (`api` → `replicas` dans `values.yaml`), `{{ .Release.Name }}` le nom de la release. `{{ include "huiteo.labels" . }}` appelle une fonction définie dans `_helpers.tpl` (le `.` lui passe toutes les données), et `| nindent 4` envoie son résultat à une seconde fonction qui passe à la ligne et décale de 4 espaces, pour que le YAML reste bien indenté. La barre `|` enchaîne ainsi les fonctions, comme dans le shell. `{{- if … }}` … `{{- end }}` n'écrit les lignes qu'il entoure que si la condition est vraie.
 
-**Pourquoi :** vous lisez la carte d'identité du chart, ses valeurs par défaut et ses fonctions communes avant de le compléter.
+**Pourquoi :** avant de compléter puis d'installer le chart, vous lisez ses vrais fichiers : sa carte d'identité, ses valeurs par défaut, ses fonctions communes et un modèle, pour voir où chaque valeur variabilisée est utilisée.
 
 ```bash
 # Afficher la carte d'identité du chart et ses valeurs par défaut
 cat tp/12-helm/huiteo/Chart.yaml tp/12-helm/huiteo/values.yaml
 # Afficher les fonctions communes (étiquettes, image) utilisées par les modèles
 cat tp/12-helm/huiteo/templates/_helpers.tpl
+# Afficher le modèle du site, avec les numéros de ligne
+cat -n tp/12-helm/huiteo/templates/front.yaml
 ```
 
-**Attendu :** `Chart.yaml` (`name: huiteo`, `version: 0.1.0`, `appVersion: "1.0"`), puis `values.yaml` (`messageAccueil`, `db`, `api`, `front`, `ingress`) ; enfin `_helpers.tpl` avec les deux définitions `huiteo.labels` et `huiteo.image`.
+**Attendu :** `Chart.yaml` (`name: huiteo`, `version: 0.1.0`, `appVersion: "1.0"`), puis `values.yaml` (`messageAccueil`, `db`, `api`, `front`, `ingress`) ; ensuite `_helpers.tpl` avec les deux définitions `huiteo.labels` et `huiteo.image` ; enfin les 60 lignes numérotées de `front.yaml` : un `Deployment` puis un `Service`, tous deux nommés `front`.
+
+Ce que vous lisez, ligne par ligne :
+
+- **`Chart.yaml`** : `name: huiteo` est le nom du chart ; `description: Huiteo RDV, prise de rendez-vous chez le notaire (site, API, PostgreSQL)` dit ce qu'il installe ; `version: 0.1.0` est la version du paquet, `appVersion: "1.0"` celle de Huiteo. Les deux réapparaîtront dans `helm list` (colonnes `CHART` = `huiteo-0.1.0` et `APP VERSION` = `1.0`).
+- **`values.yaml`** : la première ligne, `# Valeurs par défaut : un environnement de démonstration. Surchargez-les avec -f values-<env>.yaml ou --set.`, annonce le principe du TP. On y trouve tout ce qui peut varier d'un environnement à l'autre :
+  - `messageAccueil: "Bienvenue sur Huiteo"` : le bandeau du site ;
+  - sous `db:`, `motDePasse: change-moi`, précédé du commentaire `# À fournir à l'installation : --set db.motDePasse=… (jamais dans Git).` : un mot de passe factice, à remplacer à l'installation ;
+  - sous `api:`, `repository: ghcr.io/iamatj/huiteo-api`, `tag: "1.0"` et `replicas: 2` : l'image et le nombre de pods de l'API ;
+  - sous `front:`, `replicas: 1`, puis `service:` avec `type: NodePort` et `nodePort: 30090` : un port de démonstration, différent de celui de la production (`30080`) ;
+  - `ingress:` avec `enabled: false` : pas d'Ingress par défaut.
+- **`_helpers.tpl`** : `{{- define "huiteo.labels" -}}` définit les étiquettes communes, dont `app.kubernetes.io/instance: {{ .Release.Name }}` (le nom de la release) et `helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}` (qui donnera `huiteo-0.1.0`) ; `{{- define "huiteo.image" -}}` colle `{{ .image.repository }}:{{ .image.tag }}`.
+- **`front.yaml`** :
+  - ligne 4, `name: front`, et aucune ligne `namespace:` : contrairement à `k8s/30-front.yaml`, qui écrit `namespace: huiteo`, le modèle laisse le namespace au choix de l'installation (`-n huiteo-preprod`, étape 5). C'est ce qui permet d'installer la même application dans un autre environnement ;
+  - ligne 6, `{{- include "huiteo.labels" . | nindent 4 }}` : les étiquettes communes, indentées de 4 espaces ;
+  - ligne 8, `replicas: {{ .Values.front.replicas }}` : le nombre de pods du site vient de `front.replicas` (`1`) ;
+  - ligne 28, `image: {{ fail "TODO 3 … }}` : un trou, que vous remplirez à l'étape 3 ;
+  - ligne 53, `type: {{ .Values.front.service.type }}`, et lignes 58 à 60, `{{- if eq .Values.front.service.type "NodePort" }}` / `nodePort: {{ .Values.front.service.nodePort }}` / `{{- end }}` : la ligne `nodePort` n'est écrite que pour un Service de type `NodePort`, avec le port de `values.yaml` (`30090` par défaut, `30081` en préproduction). Un NodePort est ouvert sur tout le cluster : deux environnements ne peuvent pas avoir le même, d'où une valeur par environnement.
 
 Repérez `{{ .Values.… }}`, `{{ .Release.Name }}`, `{{ include "huiteo.labels" . | nindent 4 }}`.
 
-### 3. Compléter le chart (15 min)
+### 3. Compléter le chart (14 min)
 
 > **À savoir – `helm lint` et les TODO** : `helm lint <dossier>` vérifie un chart : sa structure, son `Chart.yaml`, et le calcul de tous les modèles avec les valeurs par défaut. Chaque trou à compléter est écrit `{{ fail "…" }}` : `fail` est une fonction qui arrête volontairement le calcul en affichant son message, ce qui fait échouer `lint` avec l'indication du TODO. Lignes affichées : `[INFO]` (simple conseil), `[ERROR]` (erreur bloquante), puis le bilan `… chart(s) failed`. `cp -r` copie un dossier et tout son contenu.
 
@@ -188,11 +220,22 @@ helm template huiteo helm/huiteo -f helm/huiteo/values-preprod.yaml | grep -E 'r
 
 **Question 2** – Dans quel ordre Helm combine-t-il `values.yaml`, `-f values-preprod.yaml` et `--set` ?
 
-### 5. Installer (8 min)
+### 5. Installer (9 min)
 
 > **À savoir – les options de `helm install`** : `helm install <release> <chart>` installe le chart sous ce nom de release. `-n huiteo-preprod` choisit le namespace, que `--create-namespace` crée s'il n'existe pas ; `-f` ajoute le fichier de valeurs ; `--set db.motDePasse=…` donne le mot de passe sur la ligne de commande, pour qu'il ne soit jamais écrit dans Git ; `--wait` attend que les pods soient prêts avant de rendre la main, et `--timeout 3m` abandonne au bout de 3 minutes. À la fin, Helm affiche le texte de `templates/NOTES.txt` (les informations utiles après installation).
 
 > **À savoir – `get all,pvc` et `jq`** : `kubectl get all` regroupe pods, Services, Deployments, ReplicaSets et StatefulSets, mais **pas** les PVC (demandes de volume, TP 09), d'où le `,pvc` ajouté ; un PVC `Bound` est relié à un volume réel. `jq` met en forme une réponse JSON ; `jq -r .message` n'en extrait que le champ `message`, sans guillemets (`-r`, raw). Le NodePort d'un Service s'ouvre sur **tous** les nœuds : `10.10.0.11` (worker-1) n'est qu'un choix parmi d'autres.
+
+**Pourquoi (avant d'installer) :** vous relisez ce que vous allez installer : le chart complété, qui contient maintenant votre fichier de valeurs, et les six lignes qui font la différence avec les valeurs par défaut.
+
+```bash
+# Lister le chart complété : values-preprod.yaml est à côté de values.yaml
+ls helm/huiteo
+# Relire les valeurs de préproduction qui vont surcharger values.yaml
+cat helm/huiteo/values-preprod.yaml
+```
+
+**Attendu :** `Chart.yaml  templates  values-preprod.yaml  values.yaml` ; puis le fichier de l'étape 4 : `messageAccueil: "PRÉPRODUCTION – rendez-vous fictifs"` remplace `"Bienvenue sur Huiteo"`, `replicas: 1` sous `api:` remplace `2`, `nodePort: 30081` sous `front:` / `service:` remplace `30090`. Le mot de passe n'y est pas : il est donné par `--set` dans la commande suivante.
 
 **Pourquoi :** vous créez la release `huiteo` dans son propre namespace avec les valeurs de préproduction et un mot de passe donné à la ligne de commande, puis vous vérifiez que la préproduction répond et que la production n'a pas bougé.
 
@@ -214,7 +257,9 @@ curl -s http://10.10.0.11:30080/api/info | jq -r .message
 
 Attendu : la préproduction répond sur `30081` avec le message `PRÉPRODUCTION – rendez-vous fictifs` et l'API `1.0` ; la production, sur `30080`, n'a pas bougé. Ouvrez <http://10.10.0.11:30081>.
 
-### 6. Mettre à jour, revenir en arrière (12 min)
+Vous avez maintenant la même application dans deux namespaces, `huiteo` et `huiteo-preprod`, avec des objets de mêmes noms (`api`, `front`, `postgres`) et des paramètres différents.
+
+### 6. Mettre à jour, revenir en arrière (11 min)
 
 > **À savoir – `helm upgrade`** : `helm upgrade` recalcule les manifests d'une release existante et applique seulement les différences (ici, une mise à jour progressive des pods). Il repart des valeurs par défaut du chart et n'ajoute que ce qu'on lui donne : il faut donc redonner `-f` et le mot de passe. Chaque `--set` change une valeur : `api.image.tag=1.1` choisit l'image 1.1 de l'API. Dans `helm history`, la colonne `STATUS` vaut `deployed` pour la révision en cours et `superseded` (remplacée) pour les anciennes ; `DESCRIPTION` dit ce qui l'a créée.
 
