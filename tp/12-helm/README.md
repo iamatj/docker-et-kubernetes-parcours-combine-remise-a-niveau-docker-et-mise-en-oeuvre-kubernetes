@@ -140,7 +140,7 @@ cat -n tp/12-helm/huiteo/templates/front.yaml
   - ligne 4, `name: front`, et aucune ligne `namespace:` (contrairement à `k8s/30-front.yaml`) : c'est l'installation qui choisit l'environnement (`-n huiteo-preprod`, étape 5) ;
   - ligne 6, `{{- include "huiteo.labels" . | nindent 4 }}` : les étiquettes communes ;
   - ligne 8, `replicas: {{ .Values.front.replicas }}` ;
-  - ligne 28, `image: {{ fail "TODO 3 … }}` : un trou, à remplir à l'étape 3 ;
+  - ligne 28, `image: {{ fail "TODO 2 … }}` : un trou, à remplir à l'étape 3 ;
   - lignes 58 à 60 : la ligne `nodePort` n'est écrite que pour un Service `NodePort`. Un NodePort est unique dans le cluster, d'où une valeur par environnement.
 
 Repérez `{{ .Values.… }}`, `{{ .Release.Name }}`, `{{ include "huiteo.labels" . | nindent 4 }}`.
@@ -160,21 +160,21 @@ cp -r tp/12-helm/huiteo helm/
 helm lint helm/huiteo
 ```
 
-**Attendu :** `[ERROR] templates/: … TODO 1 … : replicas doit venir de .Values.api.replicas`, puis `Error: 1 chart(s) linted, 1 chart(s) failed`.
+**Attendu :** `[ERROR] templates/: … postgres.yaml … TODO 1 … : le message vient de .Values.messageAccueil, entre guillemets (quote)`, puis `Error: 1 chart(s) linted, 1 chart(s) failed`. L'erreur passe par `postgres.yaml` parce qu'il inclut `configuration.yaml` pour calculer son empreinte : le trou est bien dans `configuration.yaml`.
 
 **Ce que ça montre :** le chart est en place dans le dépôt, et le lint désigne précisément le premier trou à compléter et la valeur attendue.
 
-`helm lint` échoue sur `TODO 1`. Complétez les trois `TODO`, en relançant `helm lint helm/huiteo` après chacun :
+`helm lint` échoue sur `TODO 1`. Complétez les trois `TODO` dans l'ordre, en relançant `helm lint helm/huiteo` après chacun : le lint passe au trou suivant.
 
 > **À savoir – `quote` et `huiteo.image`** : `quote` entoure la valeur de guillemets, indispensable pour un texte qui contient ` : ` comme le message de Huiteo. `include "huiteo.image" .Values.front` passe au helper la seule partie `front` des valeurs, qu'il transforme en `dépôt:tag`.
 
 | TODO | Fichier | Remplacez le `{{ fail … }}` par |
 |------|---------|---------------------------------|
-| 1 | `helm/huiteo/templates/api.yaml` | `{{ .Values.api.replicas }}` |
-| 2 | `helm/huiteo/templates/configuration.yaml` | `{{ .Values.messageAccueil \| quote }}` |
-| 3 | `helm/huiteo/templates/front.yaml` | `{{ include "huiteo.image" .Values.front }}` |
+| 1 | `helm/huiteo/templates/configuration.yaml` | `{{ .Values.messageAccueil \| quote }}` |
+| 2 | `helm/huiteo/templates/front.yaml` | `{{ include "huiteo.image" .Values.front }}` |
+| 3 | `helm/huiteo/templates/api.yaml` | `{{ .Values.api.replicas }}` |
 
-> Dans le fichier, la barre verticale du TODO 2 s'écrit sans antislash : `{{ .Values.messageAccueil | quote }}` (l'antislash n'existe que pour l'affichage du tableau).
+> Dans le fichier, la barre verticale du TODO 1 s'écrit sans antislash : `{{ .Values.messageAccueil | quote }}` (l'antislash n'existe que pour l'affichage du tableau).
 
 Attendu : `1 chart(s) linted, 0 chart(s) failed`. Regardez le résultat :
 
@@ -257,7 +257,7 @@ curl -s http://10.10.0.11:30081/api/info | jq
 curl -s http://10.10.0.11:30080/api/info | jq -r .message
 ```
 
-**Attendu :** `STATUS: deployed`, `REVISION: 1` et le texte de `NOTES.txt` (site sur `http://10.10.0.11:30081/`) ; la release `huiteo`, chart `huiteo-0.1.0`, application `1.0` ; `api-…`, `front-…` et `postgres-0` en `Running`, `front` en `8080:30081/TCP`, PVC `donnees-postgres-0` en `Bound` ; `"message": "PRÉPRODUCTION – rendez-vous fictifs"` et `"version": "1.0"` ; en production, `Rendez-vous de décembre : réservez votre créneau !`.
+**Attendu :** `STATUS: deployed`, `REVISION: 1` et le texte de `NOTES.txt` (site sur `http://10.10.0.11:30081/`) ; la release `huiteo`, chart `huiteo-0.1.0`, application `1.0` ; `api-…`, `front-…` et `postgres-0` en `Running`, `front` en `8080:30081/TCP`, PVC `donnees-postgres-0` en `Bound` ; `"message": "PRÉPRODUCTION – rendez-vous fictifs"` et `"version": "1.0"` ; en production, `Rendez-vous de décembre : réservez votre créneau !`. Un ou deux `RESTARTS` sur les pods `api` sont possibles : ils ont démarré avant que la base soit prête, et Kubernetes les a relancés.
 
 **Ce que ça montre :** une seule commande a créé toute la préproduction (API, site, base et son disque) avec ses propres valeurs, et la production sur `30080` n'a pas bougé. La même application tourne dans deux namespaces, avec des objets de mêmes noms et des paramètres différents.
 

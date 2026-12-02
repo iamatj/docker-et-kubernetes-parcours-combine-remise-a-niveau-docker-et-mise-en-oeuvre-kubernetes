@@ -68,8 +68,8 @@ grep huiteo.lab /etc/hosts
 ```bash
 # Afficher le nom et l'adresse interne (colonne INTERNAL-IP) de chaque nœud
 kubectl get nodes -o wide | awk '{print $1, $6}'
-# Afficher le nom, l'IP et le nœud de chaque pod de Huiteo
-kubectl -n huiteo get pods -o wide | awk '{print $1, $6, $7}'
+# Afficher le nom, l'IP et le nœud de chaque pod de Huiteo (colonnes choisies, robustes même si un pod a redémarré)
+kubectl -n huiteo get pods -o custom-columns=NOM:.metadata.name,IP:.status.podIP,NOEUD:.spec.nodeName
 # Afficher les Services de Huiteo et leur IP virtuelle (CLUSTER-IP)
 kubectl -n huiteo get services
 ```
@@ -126,7 +126,7 @@ kubectl -n huiteo run dns --rm -i --restart=Never --image=mirror.gcr.io/library/
   sh -c 'cat /etc/resolv.conf; nslookup api.huiteo.svc.cluster.local; nslookup traefik.traefik.svc.cluster.local; ping -c1 -W1 api | head -1'
 ```
 
-**Attendu :** `search huiteo.svc.cluster.local svc.cluster.local cluster.local`, `nameserver 10.96.0.10`, `options ndots:5` ; une adresse pour chaque `nslookup` ; `PING api (10.x.x.x)` avec la `CLUSTER-IP` de `api` vue en A1 ; `pod "dns" deleted`.
+**Attendu :** `search huiteo.svc.cluster.local svc.cluster.local cluster.local`, `nameserver 10.96.0.10`, `options ndots:5` ; une adresse pour chaque `nslookup` ; `PING api (10.x.x.x)` avec la `CLUSTER-IP` de `api` vue en A1 ; `pod "dns" deleted…`. Des lignes `Can't find … No answer` peuvent s'ajouter : c'est la recherche d'une adresse IPv6, qui n'existe pas ici, c'est normal.
 
 **Ce que ça montre :** chaque pod interroge CoreDNS, qui connaît les Services de tous les namespaces sous leur nom complet. Le nom court `api` est complété grâce aux suffixes `search` et donne l'IP virtuelle du Service (le ping lui-même ne reçoit pas de réponse : une IP de Service ne répond pas à ICMP).
 
@@ -377,11 +377,11 @@ kubectl -n huiteo describe httproute huiteo-beta | grep -A3 -E 'Accepted|Resolve
 for i in $(seq 100); do curl -s http://beta.huiteo.lab/version.txt; done | sort | uniq -c
 ```
 
-**Attendu :** la route `huiteo-beta` pour `["beta.huiteo.lab"]` ; `Accepted` et `ResolvedRefs` en `Status: True` ; environ `91 1.0` et `9 1.1` (le partage varie autour de 90 / 10).
+**Attendu :** la route `huiteo-beta` pour `["beta.huiteo.lab"]` ; `Accepted` et `ResolvedRefs` en `Status: True` ; `90 1.0` et `10 1.1`, à une ou deux près : Traefik alterne selon les poids, il ne tire pas au hasard.
 
 **Ce que ça montre :** la route est attachée à la Gateway et ses deux Services sont trouvés ; Traefik répartit réellement le trafic selon les poids, sans annotation propre au contrôleur.
 
-Ouvrez <http://beta.huiteo.lab> et rechargez : de temps en temps, le site apparaît en bleu (version 1.1).
+Ouvrez <http://beta.huiteo.lab> dans Firefox (tapez bien `http://` : `beta` n'a pas de HTTPS ; si Firefox propose une exception de certificat, refusez et retapez `http://`) et rechargez : de temps en temps, le site apparaît en bleu (version 1.1).
 
 ### C4. Basculer progressivement
 
