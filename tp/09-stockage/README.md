@@ -8,6 +8,8 @@
 
 > Jeudi, 6h50. Le nœud `worker-2` a redémarré pendant la nuit (mise à jour de sécurité). Le pod PostgreSQL a été recréé ailleurs, tout neuf : 47 rendez-vous de signature ont disparu. Léa a passé la matinée au téléphone avec des études en colère : des clients se sont déplacés pour rien.
 
+> **Où taper les commandes** : toutes les commandes se tapent dans le terminal de **`client`**. Quand une commande doit agir sur un autre nœud, elle commence par `ssh formation@<nœud>` : la commande entre apostrophes s'exécute là-bas, le résultat s'affiche ici, et vous restez sur `client`.
+
 ## Objectifs
 
 - Comprendre pourquoi un `emptyDir` ne suffit pas pour une base.
@@ -16,6 +18,8 @@
 - Passer la base en StatefulSet, sans perdre les données.
 
 ## Point de départ
+
+> **À savoir – StorageClass** : une StorageClass est une « fabrique » de volumes : quand une application demande du stockage, c'est elle qui crée le volume, sans intervention d'un administrateur. Elle n'appartient à aucun namespace (pas de `-n`). Dans `kubectl get storageclass` : `PROVISIONER` est le programme qui fabrique les volumes (ici `rancher.io/local-path`, installé sur le lab) ; `RECLAIMPOLICY` dit ce que deviennent les données quand on n'en veut plus (`Delete` ou `Retain`, étape C) ; `VOLUMEBINDINGMODE` dit quand le volume est créé (`WaitForFirstConsumer` : seulement quand un pod l'utilise) ; `ALLOWVOLUMEEXPANSION` dit si on peut l'agrandir ; `(default)` marque la fabrique utilisée quand on n'en précise aucune.
 
 **Pourquoi :** vous repartez d'un état propre et identique pour tous : la branche du TP contient la base de Huiteo encore stockée dans un `emptyDir`, comme le jour de l'incident. On vérifie aussi quelles StorageClass le cluster propose.
 
@@ -46,6 +50,10 @@ Deux StorageClass existent : `local-path` (par défaut) et `local-path-retain`. 
 
 Prenez deux rendez-vous dans Firefox (<http://10.10.0.201>), puis :
 
+> **À savoir – `emptyDir`** : un volume `emptyDir` est un dossier vide créé sur le nœud quand le pod démarre, et effacé quand le pod est supprimé. Il survit au redémarrage d'un conteneur, pas à la disparition du pod. C'est là que la base de Huiteo range aujourd'hui ses fichiers.
+
+> **Rappel – `curl`, `jq`, `-l`** : `curl -s` interroge l'API sans barre de progression et `jq length` compte les éléments de la liste JSON renvoyée ; `-l app=postgres` sélectionne les pods par leur étiquette (TP 08), sans taper leur nom ; le Deployment recrée aussitôt un pod supprimé ; `sleep 5` attend 5 secondes.
+
 **Pourquoi :** on rejoue l'incident de jeudi. La base garde ses fichiers dans un `emptyDir`, qui naît et meurt avec le pod : si le pod disparaît, les rendez-vous aussi.
 
 ```bash
@@ -67,6 +75,10 @@ curl -s http://10.10.0.201/api/rendez-vous | jq length
 
 ### B. Un PVC pour la base (17 min)
 
+> **À savoir – PVC et PV** : un PersistentVolumeClaim (PVC) est une *demande* de stockage faite par l'application : « je veux 1 Gi, pour un seul nœud à la fois ». Le PersistentVolume (PV) est le *volume réel* qui répond à cette demande ; ici, la StorageClass le fabrique automatiquement (provisionnement dynamique). Le PVC vit dans le namespace `huiteo`, le PV appartient au cluster entier. Pensez à un bon de commande (le PVC) et au colis livré (le PV).
+
+> **À savoir – lire `kubectl get pvc`** : `STATUS` vaut `Pending` (demande en attente) ou `Bound` (liée à un PV) ; `VOLUME` donne le nom du PV lié ; `CAPACITY` sa taille ; `ACCESS MODES` `RWO` (*ReadWriteOnce*) : le volume ne peut être monté que par un seul nœud à la fois ; `STORAGECLASS` la fabrique utilisée.
+
 **Pourquoi :** une base a besoin d'un volume qui vit indépendamment du pod. On le demande avec un PersistentVolumeClaim (PVC) ; la StorageClass `local-path` fabriquera le volume (PV) automatiquement.
 
 ```bash
@@ -86,6 +98,8 @@ Modifiez `k8s/10-postgres.yaml` :
 
 1. dans `spec`, sous `replicas: 1`, ajoutez la stratégie qui arrête l'ancien pod avant de lancer le nouveau :
 
+   > **Rappel – stratégie de mise à jour** (TP 07) : par défaut, un Deployment fait un *rolling update* : il lance le nouveau pod avant d'arrêter l'ancien. `Recreate` fait l'inverse : il arrête d'abord les anciens pods, puis crée les nouveaux (courte coupure).
+
    **Pourquoi :** deux PostgreSQL ne doivent jamais écrire en même temps dans les mêmes fichiers, et le volume ne peut être monté que par un seul nœud à la fois.
 
    ```yaml
@@ -94,6 +108,8 @@ Modifiez `k8s/10-postgres.yaml` :
    ```
 
 2. dans la liste `env` du conteneur, ajoutez (PostgreSQL veut un sous-dossier vide) :
+
+   > **À savoir – `PGDATA`** : variable d'environnement lue par l'image officielle PostgreSQL ; elle indique le dossier où la base range ses fichiers. Par défaut, c'est `/var/lib/postgresql/data`, la racine du volume monté ; on la remplace par un sous-dossier `pgdata` de ce volume. `lost+found` est un dossier que Linux crée à la racine d'un disque formaté.
 
    **Pourquoi :** PostgreSQL n'initialise qu'un dossier vide, et la racine d'un volume ne l'est pas toujours (`lost+found` sur un disque formaté). L'image officielle recommande donc un sous-dossier du volume.
 
@@ -104,6 +120,8 @@ Modifiez `k8s/10-postgres.yaml` :
 
 3. remplacez le volume `emptyDir` en bas du fichier par :
 
+   > **À savoir – `volumes` et `volumeMounts`** : un pod déclare ses volumes en bas du gabarit (`volumes:`, chacun avec un nom et une source : `emptyDir`, PVC…), et chaque conteneur les branche dans son arborescence avec `volumeMounts` (nom + `mountPath`). Le conteneur PostgreSQL monte déjà le volume `donnees` sur `/var/lib/postgresql/data` : on ne change que sa source, `persistentVolumeClaim`, dont `claimName` désigne le PVC à utiliser.
+
    **Pourquoi :** le volume `donnees` du pod ne sera plus un dossier jetable, mais le volume persistant demandé par le PVC.
 
    ```yaml
@@ -112,6 +130,8 @@ Modifiez `k8s/10-postgres.yaml` :
              persistentVolumeClaim:
                claimName: donnees-postgres   # le nom du PVC créé plus haut
    ```
+
+> **À savoir – lire `kubectl get pv`** : pas de `-n`, un PV n'appartient à aucun namespace. Son nom `pvc-…` est généré automatiquement. `RECLAIM POLICY` dit ce qui arrivera au volume quand son PVC sera supprimé ; `STATUS` `Bound` : il est réservé à une demande ; `CLAIM` donne cette demande sous la forme `namespace/nom-du-pvc`.
 
 **Pourquoi :** on applique la nouvelle version de la base. Le pod qui utilise le PVC déclenche la création du volume sur son nœud.
 
@@ -151,6 +171,12 @@ curl -s http://10.10.0.201/api/rendez-vous | jq length
 
 Le nombre est le même avant et après. Allez voir le volume sur le disque :
 
+> **À savoir – affinité de nœud d'un PV** : un volume `local-path` est un dossier sur le disque d'un seul nœud. Le PV porte donc une affinité de nœud (`nodeAffinity`) : tout pod qui l'utilise est obligé de tourner sur ce nœud-là. `.spec.nodeName` d'un pod donne le nœud où il tourne.
+
+> **Rappel – `-o jsonpath` et variables** (TP 05, TP 08) : `-o jsonpath='{…}'` n'affiche qu'un champ précis de l'objet au lieu du tableau ; `VAR=$(commande)` range la sortie d'une commande dans une variable du shell, réutilisée ensuite avec `$VAR` ; `.items[0]` désigne le premier élément quand la commande renvoie une liste.
+
+> **Rappel – `ssh`** (TP 05) : `ssh formation@$NOEUD "…"` exécute la commande entre guillemets sur le nœud dont le nom est dans `$NOEUD`, affiche le résultat ici, et vous restez sur `client`. `sudo` est nécessaire car `/opt/local-path-provisioner` appartient à root ; `| grep donnees-postgres` ne garde que la ligne qui nous intéresse.
+
 **Pourquoi :** un PV `local-path` n'est qu'un dossier sur le disque d'un nœud. On retrouve ce dossier et le nœud qui le porte.
 
 ```bash
@@ -160,7 +186,7 @@ PV=$(kubectl -n huiteo get pvc donnees-postgres -o jsonpath='{.spec.volumeName}'
 kubectl get pv $PV -o jsonpath='{.spec.local.path}{.spec.hostPath.path}{"  sur  "}{.spec.nodeAffinity.required.nodeSelectorTerms[0].matchExpressions[0].values[0]}{"\n"}'
 # Récupérer le nœud où tourne le pod PostgreSQL
 NOEUD=$(kubectl -n huiteo get pod -l app=postgres -o jsonpath='{.items[0].spec.nodeName}')
-# Se connecter à ce nœud et lister le dossier du volume
+# [client → $NOEUD] Se connecter à ce nœud et lister le dossier du volume
 ssh formation@$NOEUD "sudo ls /opt/local-path-provisioner/ | grep donnees-postgres"
 ```
 
@@ -169,6 +195,10 @@ ssh formation@$NOEUD "sudo ls /opt/local-path-provisioner/ | grep donnees-postgr
 **Question 2** – Pourquoi la stratégie `Recreate` ? Que se passerait-il si le nœud du volume tombait définitivement ?
 
 ### C. Rétention : Delete ou Retain (12 min)
+
+> **À savoir – politique de rétention** (*reclaim policy*) : elle décide du sort du PV et de ses données quand on supprime le PVC. `Delete` : le PV et le dossier sont effacés avec la demande. `Retain` : le PV reste, passe en `Released` (libéré mais pas réutilisable) et les données restent sur le disque, à nettoyer à la main. La StorageClass `local-path-retain` crée des volumes en `Retain`.
+
+> **À savoir – `kubectl wait`, `kubectl exec`, `kubectl delete -f`** : `kubectl wait --for=condition=Ready pod/… --timeout=90s` bloque jusqu'à ce que le pod soit prêt, ou abandonne après 90 s. `kubectl exec <pod> -- <commande>` lance une commande à l'intérieur du conteneur d'un pod qui tourne, comme `docker exec` ; ce qui suit `--` est la commande. `kubectl delete -f <fichier>` supprime tous les objets décrits dans le fichier ; un PVC encore utilisé par un pod n'est effacé qu'une fois ce pod arrêté. Le fichier d'essai contient un PVC et un pod busybox (petite image avec les commandes Unix de base) qui écrit la date dans le volume.
 
 **Pourquoi :** la politique de rétention décide du sort des données quand on supprime la demande de volume. On l'essaie sur un petit volume de test en `Retain`, sans toucher à la base.
 
@@ -191,6 +221,8 @@ kubectl get pv
 
 Le PV de `essai-retain` est passé à `Released` : la demande a disparu, mais le volume et ses données restent. Il ne sera pas réutilisé automatiquement.
 
+> **À savoir – filtre jsonpath** : `{.items[?(@.spec.claimRef.name=="essai-retain")].metadata.name}` parcourt tous les PV (`items`), ne garde que ceux dont la demande d'origine (`spec.claimRef.name`) s'appelle `essai-retain` (`?( … )` est un filtre, `@` désigne l'élément testé), et affiche leur nom. `echo $PV_RETAIN` affiche le contenu de la variable : on vérifie toujours ce qu'on va supprimer.
+
 **Pourquoi :** un PV `Released` ne sert plus à rien mais reste là : c'est à l'administrateur de le supprimer à la main.
 
 ```bash
@@ -210,9 +242,15 @@ kubectl delete pv $PV_RETAIN
 
 Un Deployment avec un PVC marche pour **une** base. Un StatefulSet donne à chaque pod un nom stable (`postgres-0`), son propre volume, et un ordre de démarrage : c'est l'objet prévu pour les applications avec état.
 
+> **À savoir – StatefulSet** : un StatefulSet gère des pods comme un Deployment, mais chaque pod a une identité fixe : un nom numéroté (`postgres-0`, `postgres-1`…) qui ne change pas quand le pod est recréé, et son propre volume. `volumeClaimTemplates` est un gabarit de PVC : le StatefulSet crée un PVC par pod, nommé `<gabarit>-<pod>` (ici `donnees-postgres-0`). `serviceName` désigne le Service headless qui donne un nom DNS à chaque pod.
+
+> **À savoir – Service headless** : un Service avec `clusterIP: None` n'a pas d'IP virtuelle et ne répartit pas le trafic : le DNS du cluster renvoie directement l'IP des pods. Avec un StatefulSet, chaque pod obtient ainsi un nom stable `<pod>.<service>.<namespace>.svc.cluster.local`.
+
 Lisez `tp/09-stockage/10-postgres-statefulset.yaml` : repérez `serviceName`, `volumeClaimTemplates`, `storageClassName: local-path-retain`, et le Service `postgres-headless`.
 
 Le StatefulSet aura un **nouveau** volume. Pour garder les rendez-vous, on sauvegarde la base, puis on la restaure :
+
+> **À savoir – `pg_dump` et redirections** : `pg_dump` est l'outil de sauvegarde de PostgreSQL : il écrit toute la base sous forme de SQL (création des tables, puis données en blocs `COPY`) sur sa sortie standard. `deployment/postgres` laisse kubectl choisir un pod du Deployment. Le `>` est interprété par votre shell sur `client` : `/tmp/huiteo.sql` est créé sur `client`, pas dans le pod. Ensuite, `$?` vaut le code de retour de la commande précédente (`0` = succès), `wc -l` compte les lignes d'un fichier, `grep -c` compte les lignes qui contiennent un motif (`\|` veut dire « ou »).
 
 **Pourquoi :** on va remplacer la base et son volume. Avant de toucher à quoi que ce soit, on fait une sauvegarde et on vérifie qu'elle est bonne.
 
@@ -226,6 +264,8 @@ echo "code de retour : $?"; wc -l /tmp/huiteo.sql; grep -c 'INSERT\|COPY' /tmp/h
 **Attendu :** `code de retour : 0`, un fichier de quelques dizaines à une centaine de lignes, et un compte non nul (pg_dump écrit des blocs `COPY`, au moins un par table : `2`).
 
 Le code de retour doit être `0` et le fichier non vide. Ensuite, remplacez la base :
+
+> **À savoir – suivre un StatefulSet** : `kubectl rollout status statefulset postgres` attend que les pods du StatefulSet soient prêts, comme pour un Deployment. `kubectl get statefulset,pod,pvc -l app=postgres` affiche trois types d'objets d'un coup (séparés par des virgules), filtrés par la même étiquette.
 
 **Pourquoi :** la sauvegarde est vérifiée, on peut retirer l'ancienne base (Deployment et PVC) et installer le StatefulSet à sa place.
 
@@ -252,6 +292,10 @@ kubectl -n huiteo get pvc
 
 Le PVC s'appelle `donnees-postgres-0` (le nom du gabarit + le nom du pod). **Ne rechargez pas le site maintenant** : à la première requête, l'API recréerait des tables vides. Restaurez :
 
+> **À savoir – `psql` et `exec -i`** : `psql` est le client en ligne de commande de PostgreSQL : il exécute le SQL qu'on lui donne (`-U` utilisateur, `-d` base). `kubectl exec -i` relie l'entrée standard de votre terminal au conteneur, et `< /tmp/huiteo.sql` envoie le fichier de `client` sur cette entrée : `psql` rejoue ainsi la sauvegarde. `-v ON_ERROR_STOP=1` l'arrête à la première erreur.
+
+> **Rappel – `rollout restart`** (TP 08) : recrée progressivement tous les pods d'un Deployment, sans changer leur image.
+
 **Pourquoi :** on remet les données dans la base neuve, puis seulement on redémarre l'API, pour qu'elle ne crée pas de tables vides avant la restauration.
 
 ```bash
@@ -271,6 +315,8 @@ Les rendez-vous sont revenus. Si `psql` s'est arrêté sur `relation "etude" alr
 
 Testez la résistance :
 
+> **Rappel – `-w`** (TP 05) : `kubectl get … -w` (*watch*) reste ouvert et affiche une nouvelle ligne à chaque changement d'état ; Ctrl+C pour en sortir.
+
 **Pourquoi :** on vérifie la promesse du StatefulSet : un pod supprimé revient avec le même nom et le même volume.
 
 ```bash
@@ -283,6 +329,8 @@ kubectl -n huiteo get pods -l app=postgres -w
 **Attendu :** `postgres-0` passe par `Terminating`, puis réapparaît sous le même nom : `Pending`, `ContainerCreating`, `Running` `0/1`, puis `1/1`.
 
 Le pod revient **sous le même nom**, avec le même volume. Ctrl+C, puis vérifiez le nombre de rendez-vous.
+
+> **À savoir – pod jetable et `nslookup`** : `kubectl run test --rm -i --restart=Never --image=… -- <commande>` (TP 06) lance un pod unique, affiche sa sortie, puis le supprime. `nslookup` demande au DNS du cluster (CoreDNS, joignable à l'IP `10.96.0.10`) l'adresse qui correspond à un nom. Le nom complet d'un pod de StatefulSet est `<pod>.<service headless>.<namespace>.svc.cluster.local`.
 
 **Pourquoi :** grâce au Service headless, chaque pod du StatefulSet a son propre nom DNS stable. On l'interroge depuis un pod jetable.
 
@@ -316,6 +364,8 @@ ls k8s/
 7. `kubectl scale statefulset postgres --replicas=3` donne-t-il une base répliquée ? Que faudrait-il ?
 
 ## Bonus
+
+> **À savoir – `custom-columns` et CronJob** : `-o custom-columns=TITRE:.chemin,…` construit un tableau avec les colonnes de votre choix, chacune lue dans un champ de l'objet. Un CronJob lance un Job (un pod qui s'exécute jusqu'au bout) à heure fixe, comme `cron` sous Linux : par exemple une sauvegarde chaque nuit.
 
 - `kubectl get pv -o custom-columns=NOM:.metadata.name,CLASSE:.spec.storageClassName,RETENTION:.spec.persistentVolumeReclaimPolicy,ETAT:.status.phase,DEMANDE:.spec.claimRef.name`
 - Un CronJob qui fait un `pg_dump` chaque nuit dans un PVC dédié : quel piège avec `pg_dump | gzip` ?
