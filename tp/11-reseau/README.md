@@ -234,11 +234,13 @@ kubectl apply -f k8s/reseau/21-front-canary.yaml
 kubectl apply -f k8s/reseau/20-gateway.yaml
 # Attendre que le pod canari soit prêt
 kubectl -n huiteo rollout status deployment front-canary
+# Voir les deux versions du site côte à côte : front en 1.0, front-canary en 1.1
+kubectl -n huiteo get deployment front front-canary -o wide
 # Vérifier que Traefik a pris en charge la Gateway
 kubectl -n huiteo get gateway huiteo
 ```
 
-**Attendu :** `front-canary` et `huiteo` `created` ; `deployment "front-canary" successfully rolled out` ; la Gateway `huiteo`, classe `traefik`, `PROGRAMMED` à `True` (`ADDRESS` `10.10.0.200` ou vide).
+**Attendu :** `front-canary` et `huiteo` `created` ; `deployment "front-canary" successfully rolled out` ; la Gateway `huiteo`, classe `traefik`, `PROGRAMMED` à `True` (`ADDRESS` `10.10.0.200` ou vide). Puis deux lignes : `front` avec l'image `huiteo-front:1.0`, `front-canary` avec `huiteo-front:1.1` : les deux versions tournent en même temps.
 
 **Ce que ça montre :** la 1.1 tourne à côté de la 1.0 sans recevoir encore de visiteurs, et `PROGRAMMED True` prouve que Traefik a mis en place le nouveau point d'entrée.
 
