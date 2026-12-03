@@ -2,7 +2,7 @@
 
 | Durée | Branche | Correction |
 |-------|---------|------------|
-| 75 min (13h45 – 15h00) | `tp-11-reseau` | `solutions/11-reseau/` (`README.md` et `k8s/reseau/`) |
+| 40 min (13h45 – 14h25) | `tp-11-reseau` | `solutions/11-reseau/` (`README.md` et `k8s/reseau/`) |
 
 ## L'incident
 
@@ -12,9 +12,9 @@
 
 ## Objectifs
 
-- Comprendre comment un pod trouve un Service : DNS du cluster, variables d'environnement, IP des pods.
+- Comprendre comment un pod trouve un Service : le DNS du cluster.
 - Publier le site par un nom d'hôte avec un Ingress, et terminer le TLS.
-- Voir une limite de l'API Ingress et la dépasser avec Gateway API : une route pondérée 90 / 10.
+- Dépasser une limite de l'API Ingress avec Gateway API : une route pondérée 90 / 10.
 
 ## Point de départ
 
@@ -57,64 +57,13 @@ grep huiteo.lab /etc/hosts
 
 **Ce que ça montre :** Huiteo n'est encore exposé que par des NodePort, derrière les règles réseau du TP 10. Traefik est prêt à servir de contrôleur Ingress et Gateway API sur une seule adresse, `10.10.0.200`, et votre poste envoie déjà `huiteo.lab` et `beta.huiteo.lab` vers elle.
 
-## Partie A – Le réseau du cluster et la découverte de services (15 min)
+## Partie A – Le réseau du cluster et la découverte de services (5 min)
 
-### A1. Trois réseaux d'adresses
+> **Ce qu'on ne fait pas aujourd'hui** : lister les trois plages d'adresses ; retenez que chaque pod reçoit une IP en `10.244.x.x` du CNI (Calico) et chaque Service une IP virtuelle stable (`CLUSTER-IP`) que kube-proxy traduit vers l'un de ses pods.
 
-> **À savoir – CNI et kube-proxy** : chaque pod reçoit une IP donnée par le CNI (ici Calico, une plage par nœud). Un Service reçoit une IP virtuelle stable (`CLUSTER-IP`) que kube-proxy traduit vers l'un de ses pods ; un Service headless (`CLUSTER-IP` à `None`, comme `postgres-headless`) n'en a pas. Le `awk` ne garde que les colonnes utiles ; le nœud `control-plane` est la machine `client`.
+> **Ce qu'on ne fait pas aujourd'hui** : appeler l'API par l'IP d'un pod ; retenez que cette IP change à chaque recréation du pod, seul le nom du Service (`http://api:8000` dans la configuration du site) reste valable.
 
-**Pourquoi :** dans un cluster, trois plages d'adresses cohabitent (nœuds, pods, Services). Les repérer aide à comprendre qui parle à qui quand le site appelle l'API.
-
-```bash
-# Afficher le nom et l'adresse interne (colonne INTERNAL-IP) de chaque nœud
-kubectl get nodes -o wide | awk '{print $1, $6}'
-# Afficher le nom, l'IP et le nœud de chaque pod de Huiteo (colonnes choisies, robustes même si un pod a redémarré)
-kubectl -n huiteo get pods -o custom-columns=NOM:.metadata.name,IP:.status.podIP,NOEUD:.spec.nodeName
-# Afficher les Services de Huiteo et leur IP virtuelle (CLUSTER-IP)
-kubectl -n huiteo get services
-```
-
-**Attendu :** les nœuds en `10.10.0.10` à `10.10.0.12` ; les pods en `10.244.x.x` avec leur nœud ; les Services avec une `CLUSTER-IP`, sauf `postgres-headless` (`None`).
-
-**Ce que ça montre :** trois plages distinctes : les machines en `10.10.0.x`, les pods en `10.244.x.x` (une sous-plage par nœud, donnée par Calico), les Services sur des IP virtuelles en `10.96.x.x` à `10.111.x.x`.
-
-### A2. Pod vers pod, pod vers Service
-
-> **À savoir – `jsonpath`** : l'API renvoie chaque objet comme un document structuré ; pour plusieurs pods, c'est une liste `items:`, et l'adresse de chaque pod est dans `status.podIP`. `-o jsonpath='{.items[0].status.podIP}'` extrait ce seul champ du premier pod, sans retour à la ligne (l'adresse s'affiche collée à l'invite).
-
-**Pourquoi :** le site (`front`) doit joindre l'API. On vérifie les deux chemins possibles : directement vers l'IP d'un pod, et par le nom du Service, qui est celui qu'utilise réellement le site. On commence par voir où se trouve l'adresse d'un pod dans le document renvoyé par l'API, puis on l'extrait.
-
-```bash
-# Voir, dans le document YAML des pods de l'API, la liste (items:), chaque pod (kind: Pod) et son adresse (podIP:)
-kubectl -n huiteo get pod -l app=api -o yaml | grep -E '^items:|kind: Pod|podIP:'
-# Extraire seulement l'adresse du premier pod de la liste, sans variable, pour voir ce que la commande renvoie
-kubectl -n huiteo get pod -l app=api -o jsonpath='{.items[0].status.podIP}'
-```
-
-**Attendu :** `items:`, puis trois `kind: Pod` suivis chacun de `podIP: 10.244.x.y` ; enfin une seule adresse, collée devant l'invite.
-
-**Ce que ça montre :** l'adresse d'un pod est un champ précis du document renvoyé par l'API ; `jsonpath` sait l'en extraire seul, prêt à être réutilisé.
-
-> **À savoir – la variable, `exec` et les EndpointSlices** : `IP_API=$( … )` range l'adresse dans une variable de ce terminal, pour la réutiliser sans la recopier. `kubectl exec deployment/front -- wget …` lance l'appel depuis un pod du site, le seul autorisé à joindre l'API (`api-depuis-front`, TP 10). Un Service suit la liste de ses pods prêts dans des objets EndpointSlice.
-
-```bash
-# Mémoriser l'IP du premier pod de l'API dans la variable IP_API
-IP_API=$(kubectl -n huiteo get pod -l app=api -o jsonpath='{.items[0].status.podIP}')
-# Afficher le contenu de la variable
-echo $IP_API
-# Depuis un pod du site, appeler l'API directement sur l'IP de ce pod
-kubectl -n huiteo exec deployment/front -- wget -qO- -T 3 http://$IP_API:8000/healthz
-# Depuis un pod du site, appeler l'API par le nom du Service « api »
-kubectl -n huiteo exec deployment/front -- wget -qO- -T 3 http://api:8000/healthz
-# Afficher la liste des pods (endpoints) vers lesquels le Service « api » répartit le trafic
-kubectl -n huiteo get endpointslices -l kubernetes.io/service-name=api
-```
-
-**Attendu :** `echo` redonne la même adresse `10.244.x.y` ; les deux `wget` affichent `{"statut":"ok"}` ; l'EndpointSlice de `api` liste le port `8000` et les IP des trois pods.
-
-**Ce que ça montre :** les deux chemins marchent : en direct vers l'IP d'un pod (le CNI route entre nœuds), ou par le nom du Service, que kube-proxy répartit vers les pods listés dans l'EndpointSlice. Seul le nom du Service reste valable quand les pods sont recréés.
-
-### A3. Le DNS du cluster
+### A1. Le DNS du cluster
 
 > **À savoir – CoreDNS et le pod jetable** : CoreDNS, le DNS du cluster (`10.96.0.10`), nomme chaque Service `<service>.<namespace>.svc.cluster.local` ; la ligne `search` de `/etc/resolv.conf` permet d'écrire un nom court. Le pod `dns` (busybox) est supprimé à la fin (`--rm`) ; l'avertissement `PodSecurity` éventuel n'empêche rien.
 
@@ -126,30 +75,16 @@ kubectl -n huiteo run dns --rm -i --restart=Never --image=mirror.gcr.io/library/
   sh -c 'cat /etc/resolv.conf; nslookup api.huiteo.svc.cluster.local; nslookup traefik.traefik.svc.cluster.local; ping -c1 -W1 api | head -1'
 ```
 
-**Attendu :** `search huiteo.svc.cluster.local svc.cluster.local cluster.local`, `nameserver 10.96.0.10`, `options ndots:5` ; une adresse pour chaque `nslookup` ; `PING api (10.x.x.x)` avec la `CLUSTER-IP` de `api` vue en A1 ; `pod "dns" deleted…`. Des lignes `Can't find … No answer` peuvent s'ajouter : c'est la recherche d'une adresse IPv6, qui n'existe pas ici, c'est normal.
+**Attendu :** `search huiteo.svc.cluster.local svc.cluster.local cluster.local`, `nameserver 10.96.0.10`, `options ndots:5` ; une adresse pour chaque `nslookup` ; `PING api (10.x.x.x)` avec l'IP virtuelle (`CLUSTER-IP`) du Service `api` ; `pod "dns" deleted…`. Des lignes `Can't find … No answer` peuvent s'ajouter : c'est la recherche d'une adresse IPv6, qui n'existe pas ici, c'est normal.
 
 **Ce que ça montre :** chaque pod interroge CoreDNS, qui connaît les Services de tous les namespaces sous leur nom complet. Le nom court `api` est complété grâce aux suffixes `search` et donne l'IP virtuelle du Service (le ping lui-même ne reçoit pas de réponse : une IP de Service ne répond pas à ICMP).
 
 **Question 1** – Que contient `search` dans `/etc/resolv.conf` ? Pourquoi `api` suffit-il depuis `huiteo`, et que faut-il écrire depuis un autre namespace ?
 
-### A4. Les variables d'environnement
+> **Ce qu'on ne fait pas aujourd'hui** : lire les variables `<NOM>_SERVICE_HOST` et `<NOM>_SERVICE_PORT` ; retenez qu'elles sont figées au démarrage du pod, pour les seuls Services qui existaient déjà, d'où la préférence pour le DNS.
 
-> **À savoir** : au démarrage d'un pod, Kubernetes ajoute `<NOM>_SERVICE_HOST` et `<NOM>_SERVICE_PORT` pour chaque Service qui existe **déjà** dans son namespace.
+## Partie B – Ingress et TLS (11 min)
 
-**Pourquoi :** Kubernetes injecte aussi, au démarrage de chaque pod, des variables qui donnent l'adresse des Services. On les regarde pour comprendre pourquoi on leur préfère le DNS.
-
-```bash
-# Afficher, dans un pod de l'API, les variables qui décrivent les Services postgres et front
-kubectl -n huiteo exec deployment/api -- sh -c 'env | grep -E "^(POSTGRES|FRONT)_SERVICE" | sort'
-```
-
-**Attendu :** `FRONT_SERVICE_HOST`, `FRONT_SERVICE_PORT=8080`, `POSTGRES_SERVICE_HOST`, `POSTGRES_SERVICE_PORT=5432`, avec les IP vues en A1.
-
-**Ce que ça montre :** le pod connaît l'adresse des Services présents à sa création, figée dans des variables ; c'est l'ancien mécanisme, que le DNS remplace.
-
-**Question 2** – Pourquoi ces variables sont-elles moins fiables que le DNS ?
-
-## Partie B – Ingress et TLS (25 min)
 
 ### B1. Le certificat
 
@@ -247,28 +182,12 @@ Ouvrez <https://huiteo.lab> dans Firefox : acceptez l'avertissement (certificat 
 
 > Si `curl` renvoie `404 page not found`, Traefik n'a pas trouvé de route : vérifiez le nom (`kubectl -n huiteo describe ingress huiteo`) et l'IngressClass.
 
-**Question 3** – Qui termine le TLS ? Le trafic entre Traefik et le pod `front` est-il chiffré ? Pourquoi la Network Policy `front-ouvert` laisse-t-elle passer Traefik ?
+**Question 2** – Qui termine le TLS ? Le trafic entre Traefik et le pod `front` est-il chiffré ? Pourquoi la Network Policy `front-ouvert` laisse-t-elle passer Traefik ?
 
-### B3. Une limite de l'API Ingress
+> **Ce qu'on ne fait pas aujourd'hui** : chercher la limite dans la spécification ; retenez qu'un chemin d'Ingress n'a qu'un backend, sans poids : faire du 90 / 10 demanderait des annotations propres à chaque contrôleur, d'où la Gateway API.
 
-Karim veut envoyer 10 % des visiteurs vers la version 1.1 du site. Cherchez dans la spécification :
+## Partie C – Gateway API (10 min)
 
-> **À savoir** : `kubectl explain` affiche la documentation officielle d'un champ, lue dans le schéma de l'API ; ici le `backend` d'un chemin (lignes 22-26 de `k8s/reseau/10-ingress.yaml`).
-
-**Pourquoi :** avant de chercher une solution, on regarde ce que l'API Ingress permet réellement pour un chemin donné.
-
-```bash
-# Afficher la documentation du champ backend d'un chemin d'Ingress
-kubectl explain ingress.spec.rules.http.paths.backend
-```
-
-**Attendu :** `IngressBackend` avec deux champs seulement, `resource` et `service`.
-
-**Ce que ça montre :** un chemin d'Ingress n'a qu'**un** backend, sans poids. Faire du 90 / 10 avec un Ingress demande des annotations propres à chaque contrôleur, donc non portables.
-
-**Question 4** – Citez deux autres limites de l'API Ingress.
-
-## Partie C – Gateway API (30 min)
 
 ### C1. Les rôles
 
@@ -323,7 +242,7 @@ kubectl -n huiteo get gateway huiteo
 
 **Ce que ça montre :** la 1.1 tourne à côté de la 1.0 sans recevoir encore de visiteurs, et `PROGRAMMED True` prouve que Traefik a mis en place le nouveau point d'entrée.
 
-**Question 5** – Pourquoi le pod `front-canary` est-il joignable malgré les Network Policies ?
+**Question 3** – Pourquoi le pod `front-canary` est-il joignable malgré les Network Policies ?
 
 ### C3. La route pondérée
 
@@ -340,7 +259,7 @@ cp tp/11-reseau/reseau/22-httproute.yaml k8s/reseau/
 
 **Ce que ça montre :** le squelette de la route est en place dans `k8s/reseau/`.
 
-> **À savoir – ce que contient `22-httproute.yaml`** : la route `huiteo-beta`, dans le namespace de la Gateway (exigé par `from: Same`), s'attache à la Gateway `huiteo` pour `beta.huiteo.lab` et répartit tous les chemins entre `front` et `front-canary` sur `8080`. Les deux `weight` (lignes 20 et 23, encore en `TODO`) sont le champ qui manquait à l'Ingress en B3.
+> **À savoir – ce que contient `22-httproute.yaml`** : la route `huiteo-beta`, dans le namespace de la Gateway (exigé par `from: Same`), s'attache à la Gateway `huiteo` pour `beta.huiteo.lab` et répartit tous les chemins entre `front` et `front-canary` sur `8080`. Les deux `weight` (lignes 20 et 23, encore en `TODO`) sont le champ qui manque à l'Ingress.
 
 ```bash
 # Lire la HTTPRoute copiée, lignes numérotées
@@ -383,26 +302,7 @@ for i in $(seq 100); do curl -s http://beta.huiteo.lab/version.txt; done | sort 
 
 Ouvrez <http://beta.huiteo.lab> dans Firefox (tapez bien `http://` : `beta` n'a pas de HTTPS ; si Firefox propose une exception de certificat, refusez et retapez `http://`) et rechargez : de temps en temps, le site apparaît en bleu (version 1.1).
 
-### C4. Basculer progressivement
-
-Passez les poids à `50` / `50`, appliquez, recomptez. Puis à `0` / `100`.
-
-**Pourquoi :** c'est ainsi qu'on livre une nouvelle version sans risque : on augmente sa part du trafic par paliers, en modifiant seulement les poids de la route (lignes 20 et 23 de `k8s/reseau/22-httproute.yaml`).
-
-```bash
-# Appliquer les nouveaux poids de la route
-kubectl apply -f k8s/reseau/22-httproute.yaml
-# Envoyer 100 requêtes et compter les versions reçues
-for i in $(seq 100); do curl -s http://beta.huiteo.lab/version.txt; done | sort | uniq -c
-```
-
-**Attendu :** `huiteo-beta configured` ; à 50 / 50, environ moitié `1.0`, moitié `1.1` ; à 0 / 100, `100 1.1`.
-
-**Ce que ça montre :** changer deux nombres suffit à déplacer le trafic, sans toucher aux pods ni aux Services.
-
-**Question 6** – Une fois la 1.1 validée, quelle est la suite propre : que changer dans `k8s/30-front.yaml`, et que faire de `front-canary` ?
-
-Remettez `90` / `10` dans le fichier et appliquez : c'est l'état de la correction.
+> **Ce qu'on ne fait pas aujourd'hui** : basculer progressivement ; pour livrer la 1.1 à tous, on monterait sa part par paliers (`50` / `50`, puis `0` / `100`) en ne changeant que les deux `weight` de la route, sans toucher aux pods ni aux Services.
 
 ## Fin du TP
 
@@ -415,18 +315,11 @@ kubectl apply -R -f k8s/
 kubectl -n huiteo get ingress,gateway,httproute
 ```
 
-**Attendu :** des `unchanged` (`configured` pour la route si ses poids avaient changé) ; l'Ingress `huiteo` (`huiteo.lab`, `80, 443`), la Gateway `huiteo` (`PROGRAMMED True`), la HTTPRoute `huiteo-beta` (`["beta.huiteo.lab"]`).
+**Attendu :** des `unchanged` ; l'Ingress `huiteo` (`huiteo.lab`, `80, 443`), la Gateway `huiteo` (`PROGRAMMED True`), la HTTPRoute `huiteo-beta` (`["beta.huiteo.lab"]`).
 
 **Ce que ça montre :** le cluster correspond aux fichiers du dépôt : le public passe par l'Ingress en HTTPS, la bêta par la Gateway et sa route pondérée, toutes deux servies par Traefik sur une seule adresse.
 
 ## Questions de fin
 
-7. Ingress ou Gateway API pour un nouveau projet ? Ingress va-t-il disparaître ?
-8. Pourquoi a-t-on encore besoin d'un Service LoadBalancer (celui de Traefik) quand on utilise un Ingress ?
-
-## Bonus
-
-> **À savoir** : Traefik reçoit HTTP sur son entrée `web` (port interne 8000, publié sur 80) et HTTPS sur `websecure` (8443, publié sur 443) ; `curl -sI` n'affiche que les en-têtes de la réponse.
-
-- Redirection HTTP vers HTTPS : `curl -sI http://huiteo.lab/` répond-il ? Comment Traefik le permettrait (entrée `web` redirigée vers `websecure`) ?
-- Ajoutez à la Gateway un listener HTTPS (port 8443, `tls.certificateRefs` vers `huiteo-tls`) et une seconde HTTPRoute pour `huiteo.lab`.
+4. Ingress ou Gateway API pour un nouveau projet ? Ingress va-t-il disparaître ?
+5. Pourquoi a-t-on encore besoin d'un Service LoadBalancer (celui de Traefik) quand on utilise un Ingress ?

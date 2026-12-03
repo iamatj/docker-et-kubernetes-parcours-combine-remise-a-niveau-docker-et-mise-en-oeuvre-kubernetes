@@ -25,7 +25,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: front
-          image: {{ fail "TODO 2 (tp/12-helm/README.md, étape 3) : utilisez le helper huiteo.image avec .Values.front" }}
+          image: {{ fail "TODO 2 (tp/12-helm/README.md, étape 2) : utilisez le helper huiteo.image avec .Values.front" }}
           ports:
             - containerPort: 8080
           readinessProbe:
