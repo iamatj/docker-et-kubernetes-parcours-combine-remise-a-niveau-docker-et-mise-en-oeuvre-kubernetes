@@ -137,7 +137,9 @@ kubectl -n huiteo get deployment api -o jsonpath='{.spec.replicas}{" voulus, "}{
 
 ### A. Constater la perte (6 min)
 
-Prenez deux rendez-vous dans Firefox (<http://10.10.0.201>), puis :
+> ⚠️ **À ne pas oublier : prenez deux rendez-vous dans Firefox** (<http://10.10.0.201>) **avant de continuer.** Sans eux, le compteur reste à `0` et l'étape ne montre rien.
+
+Puis :
 
 > **À savoir – `emptyDir`** : un dossier vide créé sur le nœud au démarrage du pod et effacé avec lui ; il survit au redémarrage d'un conteneur, pas à la disparition du pod. C'est là que la base range aujourd'hui ses fichiers.
 
@@ -298,7 +300,9 @@ kubectl get pv
 
 **Ce que ça montre :** le premier pod qui utilise le PVC a déclenché la fabrication du volume : la demande est satisfaite par un PV créé automatiquement, en politique `Delete` (classe `local-path`).
 
-Prenez un rendez-vous, puis recommencez la panne :
+> ⚠️ **À ne pas oublier : prenez un rendez-vous dans Firefox avant de continuer.** C'est lui qui doit survivre à la panne.
+
+Puis recommencez la panne :
 
 **Pourquoi :** on vérifie que le volume persistant tient sa promesse : les données survivent à la disparition du pod.
 
@@ -454,7 +458,10 @@ cat -n tp/09-stockage/10-postgres-statefulset.yaml
 
 **Pourquoi c'est l'objet adapté à une base :** une base n'est pas un pod interchangeable : elle possède ses données. Le StatefulSet attache durablement un volume à une identité (`postgres-0` ↔ `donnees-postgres-0`), ne la lance jamais en double, l'arrête proprement, et lui donne une adresse DNS à elle. Il ne réplique pas la base pour autant (question 7).
 
-Le StatefulSet aura un **nouveau** volume. Pour garder les rendez-vous, on sauvegarde la base, puis on la restaure :
+Le StatefulSet aura un **nouveau** volume. Pour garder les rendez-vous, on sauvegarde la base, puis on la restaure.
+
+> ⚠️ **À ne pas oublier : vérifiez qu'il y a des rendez-vous à sauvegarder** : `curl -s http://10.10.0.201/api/rendez-vous | jq length` doit afficher au moins `1`. Sinon, prenez-en un dans Firefox maintenant : avec `0`, la restauration ne prouvera rien.
+
 
 > **À savoir – `pg_dump`** : l'outil de sauvegarde de PostgreSQL écrit toute la base en SQL (les tables, puis les données en blocs `COPY`). Le `>` est lu par le shell de `client` : `/tmp/huiteo.sql` est créé sur votre poste, pas dans le pod. `$?` donne le code de retour de la commande précédente (`0` = succès).
 
