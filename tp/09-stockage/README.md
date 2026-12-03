@@ -137,7 +137,8 @@ kubectl -n huiteo get deployment api -o jsonpath='{.spec.replicas}{" voulus, "}{
 
 ### A. Constater la perte (6 min)
 
-> ⚠️ **À ne pas oublier : prenez deux rendez-vous dans Firefox** (<http://10.10.0.201>) **avant de continuer.** Sans eux, le compteur reste à `0` et l'étape ne montre rien.
+> [!WARNING]
+> **À ne pas oublier : prenez deux rendez-vous dans Firefox** (<http://10.10.0.201>) **avant de continuer.** Sans eux, le compteur reste à `0` et l'étape ne montre rien.
 
 Puis :
 
@@ -300,7 +301,8 @@ kubectl get pv
 
 **Ce que ça montre :** le premier pod qui utilise le PVC a déclenché la fabrication du volume : la demande est satisfaite par un PV créé automatiquement, en politique `Delete` (classe `local-path`).
 
-> ⚠️ **À ne pas oublier : prenez un rendez-vous dans Firefox avant de continuer.** C'est lui qui doit survivre à la panne.
+> [!WARNING]
+> **À ne pas oublier : prenez un rendez-vous dans Firefox avant de continuer.** C'est lui qui doit survivre à la panne.
 
 Puis recommencez la panne :
 
@@ -460,7 +462,8 @@ cat -n tp/09-stockage/10-postgres-statefulset.yaml
 
 Le StatefulSet aura un **nouveau** volume. Pour garder les rendez-vous, on sauvegarde la base, puis on la restaure.
 
-> ⚠️ **À ne pas oublier : vérifiez qu'il y a des rendez-vous à sauvegarder** : `curl -s http://10.10.0.201/api/rendez-vous | jq length` doit afficher au moins `1`. Sinon, prenez-en un dans Firefox maintenant : avec `0`, la restauration ne prouvera rien.
+> [!WARNING]
+> **À ne pas oublier : vérifiez qu'il y a des rendez-vous à sauvegarder** : `curl -s http://10.10.0.201/api/rendez-vous | jq length` doit afficher au moins `1`. Sinon, prenez-en un dans Firefox maintenant : avec `0`, la restauration ne prouvera rien.
 
 
 > **À savoir – `pg_dump`** : l'outil de sauvegarde de PostgreSQL écrit toute la base en SQL (les tables, puis les données en blocs `COPY`). Le `>` est lu par le shell de `client` : `/tmp/huiteo.sql` est créé sur votre poste, pas dans le pod. `$?` donne le code de retour de la commande précédente (`0` = succès).
