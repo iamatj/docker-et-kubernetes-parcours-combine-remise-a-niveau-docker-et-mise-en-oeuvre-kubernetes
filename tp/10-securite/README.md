@@ -140,6 +140,17 @@ cat k8s/securite/10-rbac.yaml
 
 **Ce que ça montre :** les droits de Sophie et Léa sont déjà écrits ; seul le Role de Karim est vide, et aucun rôle ne mentionne `secrets`.
 
+> **À savoir – qui a quel rôle chez Huiteo** (ce que décrit `k8s/securite/10-rbac.yaml`, une fois le TODO de Karim complété) :
+>
+> | Personne | Identité (ServiceAccount) | Rôle | Type de rôle | Donné par | Où | Peut | Ne peut pas |
+> |---|---|---|---|---|---|---|---|
+> | Karim, développeur | `equipe/karim` | `developpeur` | Role | RoleBinding `developpeur-karim` | namespace `huiteo` seulement | lire pods, journaux, Services, ConfigMaps, événements ; lire et modifier (`patch`) les Deployments | lire les Secrets, supprimer quoi que ce soit, agir hors de `huiteo` |
+> | Sophie, opératrice | `equipe/sophie` | `operateur` | ClusterRole | ClusterRoleBinding `operateur-sophie` | tout le cluster | tout lire (sauf les Secrets), supprimer un pod, changer le nombre de replicas (`deployments/scale`), vider un nœud | lire les Secrets, modifier un Deployment ou les droits |
+> | Léa, administratrice | `equipe/lea` | `cluster-admin` | ClusterRole fourni par Kubernetes | ClusterRoleBinding `admin-lea` | tout le cluster | tout | rien d'interdit |
+>
+> La chaîne est toujours la même : une **identité** reçoit un **rôle** par un **binding** ; le rôle est une liste de règles « sur ces ressources (`resources`, dans tel groupe d'API `apiGroups` : `""` pour pods, Services, Secrets… ; `apps` pour les Deployments), ces actions (`verbs`) ». Les verbes : `get` lire un objet, `list` lister, `watch` suivre les changements, `patch`/`update` modifier, `delete` supprimer, `create` créer. Tout ce qui n'est pas écrit est refusé.
+
+
 > **À lire dans `10-rbac.yaml`** :
 > - `kind: Role`, `name: developpeur`, `namespace: huiteo` : `rules: []`, aucun droit encore ; les `# TODO` disent quoi mettre.
 > - `kind: RoleBinding`, `name: developpeur-karim` : `subjects` = le ServiceAccount `karim` de `equipe`, `roleRef` = le Role `developpeur`.
