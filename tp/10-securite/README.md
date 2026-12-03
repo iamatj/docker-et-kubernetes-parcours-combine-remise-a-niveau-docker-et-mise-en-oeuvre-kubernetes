@@ -526,7 +526,16 @@ kubectl apply -f k8s/00-namespace.yaml
 
 ### D2. Le SecurityContext de l'API
 
-Dans `k8s/20-api.yaml`, au niveau `spec` du gabarit (à côté de `serviceAccountName: api`) :
+> [!IMPORTANT]
+> **Trois blocs à ajouter, à trois niveaux différents.** L'indentation dit à quel niveau appartient chaque bloc (2 espaces par niveau, jamais de tabulation) ; l'ordre des lignes à l'intérieur d'un niveau n'a pas d'importance.
+>
+> | Bloc | Où | Indentation |
+> |---|---|---|
+> | 1. `securityContext` du **pod** | juste **au-dessus de `containers:`**, aligné sur `serviceAccountName:` | 6 espaces |
+> | 2. `securityContext` du **conteneur** + `volumeMounts` | **dans le conteneur**, juste au-dessus de `resources:`, aligné sur `image:` | 10 espaces |
+> | 3. `volumes` | **tout en bas du gabarit**, aligné sur `containers:` | 6 espaces |
+
+**Bloc 1.** Dans `k8s/20-api.yaml`, au niveau `spec` du gabarit : juste au-dessus de `containers:`, aligné sur `serviceAccountName: api` (6 espaces) :
 
 > **À savoir – SecurityContext du pod** : il règle les droits des processus, comme les options `docker run` du conteneur `front-durci` du TP 04. Au niveau du pod : `runAsNonRoot` refuse un conteneur root, `runAsUser` / `runAsGroup` fixent l'utilisateur (10001 = l'utilisateur `huiteo` de l'image de l'API), `seccompProfile: RuntimeDefault` filtre les appels système dangereux.
 
@@ -541,7 +550,7 @@ Dans `k8s/20-api.yaml`, au niveau `spec` du gabarit (à côté de `serviceAccoun
           type: RuntimeDefault    # filtre d'appels système du runtime
 ```
 
-Dans le conteneur `api`, juste au-dessus de `resources:` :
+**Bloc 2.** Dans le conteneur `api`, juste au-dessus de `resources:`, aligné sur `image:` (10 espaces) :
 
 > **À savoir – SecurityContext du conteneur** : `allowPrivilegeEscalation: false` (= `--security-opt no-new-privileges`), `readOnlyRootFilesystem: true` (= `--read-only`) et `capabilities: drop: ["ALL"]` (= `--cap-drop ALL`) : pas de gain de privilèges, image en lecture seule, aucune capacité Linux.
 
@@ -558,7 +567,7 @@ Dans le conteneur `api`, juste au-dessus de `resources:` :
               mountPath: /tmp                 # le seul dossier inscriptible
 ```
 
-Et à la fin du gabarit, au même niveau que `containers:` :
+**Bloc 3.** Tout en bas du gabarit, aligné sur `containers:` (6 espaces) :
 
 > **Rappel – `emptyDir`** (TP 09) : un dossier vide lié à la vie du pod ; il joue le rôle du `--tmpfs /tmp` du TP 04.
 
@@ -570,7 +579,49 @@ Et à la fin du gabarit, au même niveau que `containers:` :
           emptyDir: {}
 ```
 
-Faites de même pour `k8s/30-front.yaml` avec `runAsUser: 101` et `runAsGroup: 101` (l'utilisateur nginx de l'image : `app/front/Dockerfile` part de `nginx-unprivileged` et finit par `USER 101`).
+Le fichier de l'API doit maintenant ressembler à ceci (extrait, les lignes inchangées sont remplacées par `…`) :
+
+```yaml
+  template:
+    metadata:
+      …
+    spec:
+      serviceAccountName: api
+      securityContext:                    # bloc 1 : niveau pod (6 espaces)
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: ghcr.io/iamatj/huiteo-api:1.1
+          …                               # envFrom, env, ports, sondes : inchangés
+          securityContext:                # bloc 2 : niveau conteneur (10 espaces)
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            …
+      volumes:                            # bloc 3 : niveau pod (6 espaces)
+        - name: tmp
+          emptyDir: {}
+```
+
+**Le site :** faites **les trois mêmes blocs, aux mêmes endroits**, dans `k8s/30-front.yaml`. Les blocs 2 et 3 sont identiques ; dans le bloc 1, mettez `runAsUser: 101` et `runAsGroup: 101` (l'utilisateur nginx de l'image : `app/front/Dockerfile` part de `nginx-unprivileged` et finit par `USER 101`).
+
+Avant d'appliquer, faites vérifier les deux fichiers par l'API :
+
+```bash
+# Vérifier les deux fichiers sans rien changer (une erreur d'indentation apparaît ici)
+kubectl apply -f k8s/20-api.yaml -f k8s/30-front.yaml --dry-run=server
+```
+
+**Attendu :** `deployment.apps/api configured (server dry run)` et `deployment.apps/front configured (server dry run)`, sans erreur. Une erreur `unknown field` ou `did not find expected key` désigne le bloc mal placé.
 
 > **À savoir – `id` et `touch`** : `id` affiche l'utilisateur du processus ; `touch` crée un fichier vide, donc teste si un dossier est inscriptible. `/app` est le dossier du code de l'API.
 
