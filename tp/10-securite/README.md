@@ -321,7 +321,7 @@ kubectl apply -f k8s/05-serviceaccounts.yaml
 
 **Ce que ça montre :** les identités existent avant que les Deployments les désignent ; sans elles, les nouveaux pods ne pourraient pas être créés.
 
-Dans `k8s/20-api.yaml`, au niveau `spec` du **gabarit de pod** (juste au-dessus de `containers:`), ajoutez `serviceAccountName: api`. Dans `k8s/30-front.yaml`, `serviceAccountName: front`.
+Dans `k8s/20-api.yaml`, ajoutez `serviceAccountName: api` **au même niveau que `containers:`** (6 espaces), juste avant cette ligne : c'est un réglage du **gabarit de pod**. Dans `k8s/30-front.yaml`, `serviceAccountName: front`.
 
 > **À savoir – `serviceAccountName` dans le gabarit** : le champ se place dans `spec.template.spec` ; modifier le gabarit recrée les pods avec la nouvelle identité.
 
@@ -502,7 +502,7 @@ kubectl label --dry-run=server --overwrite namespace huiteo pod-security.kuberne
 
 **Ce que ça montre :** aucun pod de Huiteo ne passerait le niveau `restricted` aujourd'hui, et Kubernetes dit précisément quels réglages manquent ; rien n'a été modifié.
 
-Ajoutez dans `k8s/00-namespace.yaml`, sous `labels:` :
+Ajoutez dans `k8s/00-namespace.yaml`, dans `labels:`, **au même niveau que `partie-de: huiteo`** (4 espaces) :
 
 **Pourquoi :** on refuse tout pod en dessous du niveau `baseline`, et on avertit pour tout pod en dessous de `restricted`.
 
@@ -531,11 +531,11 @@ kubectl apply -f k8s/00-namespace.yaml
 >
 > | Bloc | Où | Indentation |
 > |---|---|---|
-> | 1. `securityContext` du **pod** | juste **au-dessus de `containers:`**, aligné sur `serviceAccountName:` | 6 espaces |
-> | 2. `securityContext` du **conteneur** + `volumeMounts` | **dans le conteneur**, juste au-dessus de `resources:`, aligné sur `image:` | 10 espaces |
-> | 3. `volumes` | **tout en bas du gabarit**, aligné sur `containers:` | 6 espaces |
+> | 1. `securityContext` du **pod** | **au même niveau que `containers:`** et `serviceAccountName:`, entre les deux | 6 espaces |
+> | 2. `securityContext` du **conteneur** + `volumeMounts` | **au même niveau que `image:` et `resources:`**, dans le conteneur, juste avant `resources:` | 10 espaces |
+> | 3. `volumes` | **au même niveau que `containers:`**, tout en bas du gabarit | 6 espaces |
 
-**Bloc 1.** Dans `k8s/20-api.yaml`, au niveau `spec` du gabarit : juste au-dessus de `containers:`, aligné sur `serviceAccountName: api` (6 espaces) :
+**Bloc 1.** Dans `k8s/20-api.yaml`, **au même niveau que `containers:`** et `serviceAccountName: api` (6 espaces), entre les deux :
 
 > **À savoir – SecurityContext du pod** : il règle les droits des processus, comme les options `docker run` du conteneur `front-durci` du TP 04. Au niveau du pod : `runAsNonRoot` refuse un conteneur root, `runAsUser` / `runAsGroup` fixent l'utilisateur (10001 = l'utilisateur `huiteo` de l'image de l'API), `seccompProfile: RuntimeDefault` filtre les appels système dangereux.
 
@@ -550,7 +550,7 @@ kubectl apply -f k8s/00-namespace.yaml
           type: RuntimeDefault    # filtre d'appels système du runtime
 ```
 
-**Bloc 2.** Dans le conteneur `api`, juste au-dessus de `resources:`, aligné sur `image:` (10 espaces) :
+**Bloc 2.** Dans le conteneur `api`, **au même niveau que `image:` et `resources:`** (10 espaces), juste avant `resources:` :
 
 > **À savoir – SecurityContext du conteneur** : `allowPrivilegeEscalation: false` (= `--security-opt no-new-privileges`), `readOnlyRootFilesystem: true` (= `--read-only`) et `capabilities: drop: ["ALL"]` (= `--cap-drop ALL`) : pas de gain de privilèges, image en lecture seule, aucune capacité Linux.
 
@@ -567,7 +567,7 @@ kubectl apply -f k8s/00-namespace.yaml
               mountPath: /tmp                 # le seul dossier inscriptible
 ```
 
-**Bloc 3.** Tout en bas du gabarit, aligné sur `containers:` (6 espaces) :
+**Bloc 3.** **Au même niveau que `containers:`** (6 espaces), tout en bas du gabarit :
 
 > **Rappel – `emptyDir`** (TP 09) : un dossier vide lié à la vie du pod ; il joue le rôle du `--tmpfs /tmp` du TP 04.
 

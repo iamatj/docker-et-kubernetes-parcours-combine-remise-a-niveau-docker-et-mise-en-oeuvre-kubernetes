@@ -192,7 +192,7 @@ kubectl -n huiteo get pvc
 
 Modifiez `k8s/10-postgres.yaml` (trois changements, tous dans le Deployment, au-dessus du `---`) :
 
-1. dans `spec`, juste sous `replicas: 1`, ajoutez la stratégie qui arrête l'ancien pod avant de lancer le nouveau. `strategy:` commence à **2 espaces**, exactement comme `replicas:` et `selector:` ; `type:` à 4 espaces :
+1. ajoutez la stratégie qui arrête l'ancien pod avant de lancer le nouveau, **au même niveau que `replicas: 1`** (2 espaces, comme `replicas:` et `selector:`), entre ces deux lignes ; `type:` est à l'intérieur, à 4 espaces :
 
    > **Rappel – stratégie de mise à jour** : un rolling update lance le nouveau pod avant d'arrêter l'ancien ; `Recreate` arrête l'ancien d'abord.
 
@@ -227,7 +227,7 @@ Modifiez `k8s/10-postgres.yaml` (trois changements, tous dans le Deployment, au-
                claimName: donnees-postgres   # le nom du PVC créé plus haut
    ```
 
-**Aperçu** : voici le Deployment après les trois changements (les parties inchangées sont résumées par des lignes `# (…)`). Comparez avec votre fichier : `strategy` sous `replicas`, `PGDATA` en dernier dans `env`, `persistentVolumeClaim` à la place de `emptyDir: {}`.
+**Aperçu** : voici le Deployment après les trois changements (les parties inchangées sont résumées par des lignes `# (…)`). Comparez avec votre fichier : `strategy` au même niveau que `replicas`, `PGDATA` en dernier dans `env`, `persistentVolumeClaim` à la place de `emptyDir: {}`.
 
 ```yaml
 apiVersion: apps/v1
