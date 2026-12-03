@@ -2,9 +2,9 @@
 
 | Durée | Branche | Correction |
 |-------|---------|------------|
-| 60 min (15h30 – 16h30) | `tp-12-helm` | `solutions/12-helm/` (`README.md` et `helm/huiteo/`) |
+| 35 min (15h30 – 16h05) | `tp-12-helm` | `solutions/12-helm/` (`README.md` et `helm/huiteo/`) |
 
-Le TP se termine à 16h30 : la clôture (QCM, synthèse, évaluation) occupe les 30 dernières minutes.
+Le TP se termine à 16h05 ; la clôture (QCM, synthèse, évaluation) suit.
 
 ## L'incident
 
@@ -18,17 +18,17 @@ Le TP se termine à 16h30 : la clôture (QCM, synthèse, évaluation) occupe les
 
 > **À savoir – des versions** : chaque installation est une **release** ; `helm upgrade` crée une nouvelle révision, `helm history` les liste, `helm rollback` revient à une révision précédente en une commande.
 
-Dans ce TP, vous installez la **préproduction** avec le chart. La **production** reste celle déployée avec les manifests de `k8s/` depuis le TP 06 : vous ne la touchez pas, vous vérifiez seulement qu'elle n'a pas bougé (la question 6 demande lequel des deux garder pour la production).
+Dans ce TP, vous installez la **préproduction** avec le chart. La **production** reste celle déployée avec les manifests de `k8s/` depuis le TP 06 : vous ne la touchez pas, vous vérifiez seulement qu'elle n'a pas bougé (la question 3 demande lequel des deux garder pour la production).
 
 > **Ouverture – GitOps et Argo CD** (non installé sur le lab, rien à taper) : on range le chart et les valeurs de chaque environnement **dans Git**, et un outil comme **Argo CD**, installé dans le cluster, redéploie automatiquement ce qui est écrit dans Git. Git devient la **source de vérité** ; aujourd'hui, vous faites à la main ce que ces outils automatisent.
 
 ## Objectifs
 
 - Comprendre à quoi sert Helm : un seul modèle pour plusieurs environnements, des valeurs par environnement, des versions.
-- Utiliser Helm comme client : dépôts, charts, releases.
+- Utiliser Helm comme client : charts, releases.
 - Lire la structure d'un chart : `Chart.yaml`, `values.yaml`, `templates/`, helpers.
 - Compléter le chart de Huiteo et l'installer avec des valeurs propres à la préproduction.
-- Gérer le cycle de vie d'une release : install, upgrade, history, rollback, uninstall.
+- Gérer le cycle de vie d'une release : install, upgrade, history, rollback.
 
 ## Point de départ
 
@@ -61,34 +61,9 @@ La production (`k8s/`, namespace `huiteo`) reste en place et n'est pas touchée 
 
 ## Étapes
 
-### 1. Helm, vous l'avez déjà utilisé (7 min)
+> **Ce qu'on ne fait pas aujourd'hui** : explorer les releases du lab ; retenez que Traefik et Headlamp ont déjà été installés avec Helm, depuis un dépôt de charts, avec seulement quelques valeurs surchargées.
 
-Le lab a installé Traefik et Headlamp avec Helm :
-
-> **À savoir – release, révision, dépôt** : une **release** est une installation d'un chart (un nom, un namespace, des valeurs) ; chaque `install`, `upgrade` ou `rollback` crée une **révision**, gardée dans un Secret du namespace. Un **dépôt** est un site d'où l'on télécharge des charts (`helm repo add`). `helm get values` affiche les valeurs **données** à l'installation, pas les valeurs par défaut du chart.
-
-**Pourquoi :** avant de construire votre propre chart, vous regardez comment Helm a installé Traefik et Headlamp sur le lab : d'où vient le chart, quelles valeurs ont été données, quel historique existe.
-
-```bash
-# Lister les releases Helm de tous les namespaces
-helm list -A
-# Lister les dépôts de charts déclarés sur ce poste
-helm repo list
-# Chercher le chart traefik dans ces dépôts et afficher sa dernière version
-helm search repo traefik/traefik
-# Afficher l'historique des révisions de la release traefik
-helm -n traefik history traefik
-# Afficher les valeurs données lors de l'installation de traefik
-helm -n traefik get values traefik
-```
-
-**Attendu :** les releases `traefik` et `headlamp` en `deployed` ; les dépôts `traefik` et `headlamp` ; `traefik/traefik` avec une version de chart et une version d'application ; au moins une révision `deployed` ; `USER-SUPPLIED VALUES:` avec quelques valeurs du lab (`gateway`, `providers`, `service` avec `10.10.0.200`…).
-
-**Ce que ça montre :** Traefik et Headlamp sont des releases Helm, installées depuis un dépôt et suivies par un historique. Le chart de Traefik a des centaines de valeurs par défaut, et le lab n'en a surchargé que quelques-unes : c'est exactement le principe de ce TP.
-
-**Question 1** – Que sont un **chart**, une **release**, un **repository** ? D'où viennent les valeurs affichées par `get values` ?
-
-### 2. La structure d'un chart (9 min)
+### 1. La structure d'un chart (7 min)
 
 Si vous êtes en retard, sautez ce premier bloc et passez directement au chart de Huiteo, plus bas.
 
@@ -137,15 +112,15 @@ cat -n tp/12-helm/huiteo/templates/front.yaml
   - `ingress:` avec `enabled: false`.
 - **`_helpers.tpl`** : `huiteo.labels` définit les étiquettes communes (dont `app.kubernetes.io/instance: {{ .Release.Name }}`) ; `huiteo.image` colle `{{ .image.repository }}:{{ .image.tag }}`.
 - **`front.yaml`** :
-  - ligne 4, `name: front`, et aucune ligne `namespace:` (contrairement à `k8s/30-front.yaml`) : c'est l'installation qui choisit l'environnement (`-n huiteo-preprod`, étape 5) ;
+  - ligne 4, `name: front`, et aucune ligne `namespace:` (contrairement à `k8s/30-front.yaml`) : c'est l'installation qui choisit l'environnement (`-n huiteo-preprod`, étape 4) ;
   - ligne 6, `{{- include "huiteo.labels" . | nindent 4 }}` : les étiquettes communes ;
   - ligne 8, `replicas: {{ .Values.front.replicas }}` ;
-  - ligne 28, `image: {{ fail "TODO 2 … }}` : un trou, à remplir à l'étape 3 ;
+  - ligne 28, `image: {{ fail "TODO 2 … }}` : un trou, à remplir à l'étape 2 ;
   - lignes 58 à 60 : la ligne `nodePort` n'est écrite que pour un Service `NodePort`. Un NodePort est unique dans le cluster, d'où une valeur par environnement.
 
 Repérez `{{ .Values.… }}`, `{{ .Release.Name }}`, `{{ include "huiteo.labels" . | nindent 4 }}`.
 
-### 3. Compléter le chart (14 min)
+### 2. Compléter le chart (10 min)
 
 > **À savoir – `helm lint` et les TODO** : `helm lint` vérifie un chart en calculant tous ses modèles avec les valeurs par défaut. Chaque trou est écrit `{{ fail "…" }}`, qui arrête exprès le calcul : le lint échoue en affichant le TODO à compléter.
 
@@ -191,7 +166,7 @@ helm template huiteo helm/huiteo --namespace huiteo-preprod | grep -E '^kind:|im
 
 **Ce que ça montre :** vos trois TODO sont pris en compte : le nombre d'API, le message et l'image du site viennent maintenant de `values.yaml`. Sans surcharge, le chart produit l'environnement de démonstration par défaut.
 
-### 4. Les valeurs de la préproduction (5 min)
+### 3. Les valeurs de la préproduction (4 min)
 
 Créez `helm/huiteo/values-preprod.yaml` :
 
@@ -222,9 +197,9 @@ helm template huiteo helm/huiteo -f helm/huiteo/values-preprod.yaml | grep -E 'r
 
 **Ce que ça montre :** les six lignes de `values-preprod.yaml` ont remplacé le message, le nombre d'API et le NodePort ; tout le reste vient toujours de `values.yaml`. Ce petit fichier remplace les douze fichiers recopiés par Karim.
 
-**Question 2** – Dans quel ordre Helm combine-t-il `values.yaml`, `-f values-preprod.yaml` et `--set` ?
+**Question 1** – Dans quel ordre Helm combine-t-il `values.yaml`, `-f values-preprod.yaml` et `--set` ?
 
-### 5. Installer (9 min)
+### 4. Installer (6 min)
 
 > **À savoir – `helm install`** : `helm install <release> <chart>` installe le chart ; `-n huiteo-preprod --create-namespace` choisit (et crée) l'environnement, `-f` et `--set` donnent les valeurs, `--wait` attend que les pods soient prêts. `kubectl get all` n'inclut pas les PVC, d'où le `,pvc`.
 
@@ -237,7 +212,7 @@ ls helm/huiteo
 cat helm/huiteo/values-preprod.yaml
 ```
 
-**Attendu :** `Chart.yaml  templates  values-preprod.yaml  values.yaml` ; puis le fichier de l'étape 4 (message, `replicas: 1`, `nodePort: 30081`), sans mot de passe.
+**Attendu :** `Chart.yaml  templates  values-preprod.yaml  values.yaml` ; puis le fichier de l'étape 3 (message, `replicas: 1`, `nodePort: 30081`), sans mot de passe.
 
 **Ce que ça montre :** seules trois valeurs vont changer ; le mot de passe n'est pas dans le fichier, il arrive par `--set` dans la commande suivante.
 
@@ -263,11 +238,11 @@ curl -s http://10.10.0.11:30080/api/info | jq -r .message
 
 Ouvrez <http://10.10.0.11:30081>.
 
-### 6. Mettre à jour, revenir en arrière (11 min)
+### 5. Mettre à jour, revenir en arrière (5 min)
 
 > **À savoir – `helm upgrade`** : `helm upgrade` recalcule les manifests et applique les différences (mise à jour progressive des pods). Il repart des valeurs par défaut du chart : il faut redonner `-f` et le mot de passe.
 
-**Pourquoi :** vous livrez la version 1.1 en préproduction par un `upgrade`, ce qui crée une nouvelle révision de la release, puis vous regardez son historique et ses valeurs.
+**Pourquoi :** vous livrez la version 1.1 en préproduction par un `upgrade`, ce qui crée une nouvelle révision de la release.
 
 ```bash
 # Mettre à jour la release en version 1.1, en redonnant les valeurs de préproduction et le mot de passe
@@ -275,15 +250,11 @@ helm upgrade huiteo helm/huiteo -n huiteo-preprod -f helm/huiteo/values-preprod.
   --set db.motDePasse=Preprod-2026 --set api.image.tag=1.1 --set front.image.tag=1.1 --wait
 # Lire la version de l'API de préproduction
 curl -s http://10.10.0.11:30081/api/info | jq -r .version
-# Afficher l'historique des révisions
-helm -n huiteo-preprod history huiteo
-# Afficher les valeurs données à la révision en cours
-helm -n huiteo-preprod get values huiteo
 ```
 
-**Attendu :** `Release "huiteo" has been upgraded` et `REVISION: 2` ; `1.1` (site en bleu) ; révision 1 `superseded`, révision 2 `deployed` ; `USER-SUPPLIED VALUES:` avec les tags `1.1`, le mot de passe et les valeurs de préproduction.
+**Attendu :** `Release "huiteo" has been upgraded` et `REVISION: 2` ; `1.1` (site en bleu).
 
-**Ce que ça montre :** l'`upgrade` a livré la 1.1 en créant une révision 2 ; Helm garde la révision 1 et toutes les valeurs données, mot de passe compris (lisible par qui lit les Secrets du namespace).
+**Ce que ça montre :** l'`upgrade` a livré la 1.1 en créant une révision 2.
 
 Revenez à la révision 1 :
 
@@ -304,46 +275,14 @@ helm -n huiteo-preprod history huiteo
 
 **Ce que ça montre :** une commande a suffi pour revenir à la 1.0. Le retour en arrière ne réécrit pas l'historique : il ajoute une révision 3, copie de la 1.
 
-**Question 3** – Pourquoi faut-il redonner `-f values-preprod.yaml` et `--set db.motDePasse=…` à chaque `upgrade` ? Que propose `--reuse-values`, et quel est son piège ?
+**Question 2** – Pourquoi faut-il redonner `-f values-preprod.yaml` et `--set db.motDePasse=…` à chaque `upgrade` ? Que propose `--reuse-values`, et quel est son piège ?
 
-**Question 4** – Changez seulement le message (`--set messageAccueil="Groupes : -20 %"` dans un `upgrade`). Les pods de l'API redémarrent-ils ? Grâce à quelle ligne du chart ?
-
-### 7. Désinstaller (5 min)
-
-> **À savoir – `helm uninstall` et les volumes** : `helm uninstall` supprime les objets créés par la release et son historique. Le PVC de PostgreSQL, lui, a été créé par le StatefulSet (`volumeClaimTemplates`, TP 09), pas par Helm : il n'est pas supprimé, pour protéger les données.
-
-**Pourquoi :** vous supprimez la release et regardez ce que Helm laisse derrière lui.
-
-```bash
-# Supprimer la release et tous les objets qu'elle a créés
-helm -n huiteo-preprod uninstall huiteo
-# Voir ce qui reste dans le namespace
-kubectl -n huiteo-preprod get all,pvc
-```
-
-**Attendu :** `release "huiteo" uninstalled` ; il ne reste que `persistentvolumeclaim/donnees-postgres-0` en `Bound` (des pods en `Terminating` quelques secondes).
-
-**Ce que ça montre :** Helm a supprimé tout ce qu'il avait créé, mais pas le disque de la base, fabriqué par le StatefulSet : un `uninstall` ne détruit pas les données.
-
-**Question 5** – Est-ce un bien ou un mal ? Comment le supprimer, et que fallait-il faire pour le garder sciemment ?
-
-> **À savoir – supprimer un namespace** : `kubectl delete namespace` supprime tout ce que contient le namespace, PVC compris ; avec `local-path` (politique `Delete`, TP 09), les données sont effacées.
-
-**Pourquoi :** supprimer le namespace efface tout ce qu'il contient, PVC compris : la préproduction disparaît entièrement.
-
-```bash
-# Supprimer le namespace de préproduction et tout ce qu'il contient
-kubectl delete namespace huiteo-preprod
-```
-
-**Attendu :** `namespace "huiteo-preprod" deleted` (après quelques secondes).
-
-**Ce que ça montre :** la préproduction a entièrement disparu, données comprises ; la production, dans `huiteo`, reste intacte.
+> **Ce qu'on ne fait pas aujourd'hui** : désinstaller ; retenez que `helm uninstall` supprime tout ce que la release a créé, sauf le PVC de PostgreSQL, créé par le StatefulSet : un `uninstall` ne détruit pas les données.
 
 ## Questions de fin
 
-6. Le chart Huiteo et les manifests de `k8s/` décrivent la même application : lequel garder pour la production, et pourquoi ?
-7. Où publier le chart pour que d'autres équipes l'installent avec `helm install` ?
+3. Le chart Huiteo et les manifests de `k8s/` décrivent la même application : lequel garder pour la production, et pourquoi ?
+4. Où publier le chart pour que d'autres équipes l'installent avec `helm install` ?
 
 ## Bonus
 
