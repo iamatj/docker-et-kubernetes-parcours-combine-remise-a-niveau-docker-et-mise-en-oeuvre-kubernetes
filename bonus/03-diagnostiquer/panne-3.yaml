@@ -1,0 +1,17 @@
+# Panne 3 : ce pod n'est jamais lancé sur un nœud. Trouvez pourquoi.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: panne-3
+spec:
+  terminationGracePeriodSeconds: 2
+  containers:
+  - name: app
+    image: mirror.gcr.io/library/busybox:1.37
+    command:
+    - sleep
+    - "86400"
+    resources:
+      requests:
+        cpu: "64"
+        memory: 32Mi

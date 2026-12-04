@@ -1,0 +1,8 @@
+# ConfigMap web-config : la configuration, hors de l'image.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-config
+data:
+  VERSION: "3"
+  MESSAGE: "Bonjour depuis la ConfigMap"

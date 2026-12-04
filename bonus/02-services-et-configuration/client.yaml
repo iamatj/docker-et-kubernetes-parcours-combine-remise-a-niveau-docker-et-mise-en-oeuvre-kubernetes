@@ -1,0 +1,13 @@
+# Un pod « client » qui ne fait rien (il dort) : on s'en sert pour tester depuis l'intérieur du cluster.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: client
+spec:
+  terminationGracePeriodSeconds: 2
+  containers:
+  - name: client
+    image: mirror.gcr.io/library/busybox:1.37
+    command:
+    - sleep
+    - "86400"

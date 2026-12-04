@@ -1,0 +1,34 @@
+# ReplicaSet web : garde 3 copies du pod de la partie A en vie.
+# Le bloc template, c'est le pod de pod.yaml, décalé de 4 espaces.
+# replicaset-v2.yaml est identique, sauf la valeur de VERSION.
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: web
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+      - name: web
+        image: mirror.gcr.io/library/busybox:1.37
+        env:
+        - name: VERSION
+          value: "1"
+        command:
+        - sh
+        - -c
+        - |
+          mkdir -p /www
+          echo "Bonjour depuis $HOSTNAME, version $VERSION" > /www/index.html
+          echo "Serveur web prêt sur le port 8080, version $VERSION"
+          exec httpd -f -p 8080 -h /www
+        ports:
+        - containerPort: 8080

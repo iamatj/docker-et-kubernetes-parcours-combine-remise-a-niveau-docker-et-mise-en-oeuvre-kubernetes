@@ -32,6 +32,7 @@ Chaque TP a sa branche. La branche `tp-NN-…` contient l'application dans l'ét
 | 3 | 11 | `tp-11-reseau` | DNS, Ingress et TLS, Gateway API |
 | 3 | 12 | `tp-12-helm` | chart, values, releases |
 | – | – | `solution-finale` | l'état complet de Huiteo après le TP 12 |
+| – | – | `bonus` | après la formation : trois TP pour maîtriser les bases de Kubernetes, et une cheat sheet (dossier `bonus/`) |
 
 ## Pour les participants
 

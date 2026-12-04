@@ -1,0 +1,13 @@
+# Service web-nodeport : ouvre le port 30100 sur chaque nœud, vers les pods app: web.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-nodeport
+spec:
+  type: NodePort
+  selector:
+    app: web
+  ports:
+  - port: 80
+    targetPort: 8080
+    nodePort: 30100

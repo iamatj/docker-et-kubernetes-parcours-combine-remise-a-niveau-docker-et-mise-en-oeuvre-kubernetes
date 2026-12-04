@@ -1,0 +1,13 @@
+# Panne 1 : ce pod ne démarre pas. Trouvez pourquoi.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: panne-1
+spec:
+  terminationGracePeriodSeconds: 2
+  containers:
+  - name: app
+    image: mirror.gcr.io/library/busybox:1.99
+    command:
+    - sleep
+    - "86400"

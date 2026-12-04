@@ -1,0 +1,21 @@
+# Panne 2 : ce pod démarre, puis s'arrête, encore et encore. Trouvez pourquoi.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: panne-2
+spec:
+  terminationGracePeriodSeconds: 2
+  containers:
+  - name: app
+    image: mirror.gcr.io/library/busybox:1.37
+    command:
+    - sh
+    - -c
+    - |
+      echo "Démarrage de l'application"
+      if [ -z "$DB_HOST" ]; then
+        echo "ERREUR : la variable DB_HOST est vide, impossible de joindre la base de données"
+        exit 1
+      fi
+      echo "Connexion à la base $DB_HOST : OK"
+      exec sleep 86400

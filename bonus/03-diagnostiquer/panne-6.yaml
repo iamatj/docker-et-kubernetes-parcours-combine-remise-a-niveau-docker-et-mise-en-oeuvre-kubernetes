@@ -1,0 +1,39 @@
+# Panne 6, le défi : tout a l'air bien, mais le Service panne-6 ne répond pas. À vous.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: panne-6
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: panne-6
+  template:
+    metadata:
+      labels:
+        app: panne-6
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+      - name: app
+        image: mirror.gcr.io/library/busybox:1.37
+        command:
+        - sh
+        - -c
+        - |
+          mkdir -p /www
+          echo "Bonjour depuis $HOSTNAME" > /www/index.html
+          exec httpd -f -p 8080 -h /www
+        ports:
+        - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: panne-6
+spec:
+  selector:
+    app: panne-6
+  ports:
+  - port: 80
+    targetPort: 80

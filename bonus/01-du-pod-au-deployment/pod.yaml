@@ -1,0 +1,26 @@
+# Un pod seul : un conteneur qui sert une petite page web sur le port 8080.
+# La page affiche le nom du pod ($HOSTNAME) et la version ($VERSION).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web
+  labels:
+    app: web
+spec:
+  terminationGracePeriodSeconds: 2
+  containers:
+  - name: web
+    image: mirror.gcr.io/library/busybox:1.37
+    env:
+    - name: VERSION
+      value: "1"
+    command:
+    - sh
+    - -c
+    - |
+      mkdir -p /www
+      echo "Bonjour depuis $HOSTNAME, version $VERSION" > /www/index.html
+      echo "Serveur web prêt sur le port 8080, version $VERSION"
+      exec httpd -f -p 8080 -h /www
+    ports:
+    - containerPort: 8080
